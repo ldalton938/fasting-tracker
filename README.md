@@ -43,14 +43,14 @@ the fasting data, separate file).
 
 ## Goal alerts
 
-`.github/workflows/alerts.yml` runs about every 5 minutes (GitHub may delay it, so allow up to ~15 min).
-It reads the data repo and sends a Web Push notification to every device that turned alerts on
-(Settings → Alerts): when the current fast reaches its goal, and optionally 1 hour before.
+The companion Android app (below) sends them, with no server involved. Each time it syncs (about every 30 minutes)
+or opens, it reads the running fast from `fasting-data.json` and sets an exact alarm on the phone for the goal time,
+and for 1 hour before if that option is on (Settings → Alerts, synced). When the alarm goes off it re-reads the data
+(the fast may have ended on another device) and shows the notification. Alarms are set again after a restart or an
+app update. An alert that comes due while the phone is off is still shown if it is less than 3 hours late.
 
-- Devices register in `push-subscriptions.json` in the data repo. What was already sent is kept in `alert-state.json`.
-- Secrets in this repo: `DATA_TOKEN` (the same fine-grained token) and `VAPID_PRIVATE_KEY`. The public key is in `app.js` and the workflow.
-- Manual test: Actions → Fasting alerts → Run workflow → tick "Send a test alert".
-- The job never fails on purpose (a failing schedule would email every 5 minutes). Problems show as annotations on the run.
+An earlier version used a GitHub Actions job and Web Push. GitHub started that schedule hours late or not at all, so
+it was removed.
 
 ## Steps & calories (Samsung Health)
 
@@ -69,6 +69,6 @@ When a newly allowed data type appears (such as weight), the app reads its histo
 
 ## Files
 
-`index.html`, `style.css`, `app.js` (all logic), `sw.js` (offline cache + notifications), `manifest.webmanifest`, `icons/`,
-`vendor/qrcode.js` (QR code for setting up a phone; MIT, Kazuhiko Arase), `alerts/` (the alert job; uses `web-push`).
+`index.html`, `style.css`, `app.js` (all logic), `sw.js` (offline cache), `manifest.webmanifest`, `icons/`,
+`vendor/qrcode.js` (QR code for setting up a phone; MIT, Kazuhiko Arase).
 No build step.

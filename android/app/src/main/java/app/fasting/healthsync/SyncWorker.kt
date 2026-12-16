@@ -8,11 +8,15 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
-/** Runs about every 30 minutes in the background (Android decides the exact moment). */
+/** Runs about every 30 minutes in the background (Android decides the exact moment): goal alerts, then health data. */
 class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result = try {
+        // Goal alerts first: they only need the token, not Health Connect.
+        try { withContext(Dispatchers.IO) { Alerts.refresh(applicationContext) } } catch (e: Exception) { Alerts.arm(applicationContext) }
         SyncEngine.run(applicationContext, foreground = false)
         Result.success()
     } catch (e: java.io.IOException) {

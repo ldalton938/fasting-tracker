@@ -8,9 +8,6 @@ const DATA_KEY = 'ft.data.v1', PREFS_KEY = 'ft.prefs.v1', SYNC_KEY = 'ft.sync.v1
 const DEFAULT_REPO = 'ldalton938/fasting-data';
 const DEFAULT_PATH = 'fasting-data.json';
 const GOAL_PRESETS = [12, 14, 16, 18, 20, 24, 36, 48];
-const SUBS_PATH = 'push-subscriptions.json';
-// Public half of the key the alert job signs notifications with (the private half is a repo secret).
-const VAPID_PUBLIC = 'BPch2AUs2kXtXiOvPwcf6M4md49a9e9ZiMIj1GI1wf3-R8qWw5Kp7t1sFiXVfWb-GNMB9pF75U0nZib1QzQ773U';
 const RING_C = 2 * Math.PI * 104;
 const VIEWS = ['dashboard', 'timer', 'workouts', 'settings', 'history', 'calories', 'steps', 'weight', 'workout'];
 const DETAIL_VIEWS = ['history', 'calories', 'steps', 'weight', 'workout']; // opened from a card or button, not in the menu
@@ -267,9 +264,7 @@ const nextStamp = prev => Math.max(Date.now(), (prev || 0) + 1);
 function startFast(start = Date.now()) {
   if (activeFast()) return;
   commit(() => data.fasts.push({ id: uid(), start, end: null, goal: data.settings.defaultGoal, note: '', updatedAt: Date.now() }));
-  const hint = pushSupported() && Notification.permission !== 'granted' && !prefs.alertHintShown;
-  if (hint) { prefs.alertHintShown = true; savePrefs(); }
-  toast(`Fast started. Goal: ${fmtHours(data.settings.defaultGoal)}`, hint ? { label: 'Get an alert', fn: () => go('settings') } : null);
+  toast(`Fast started. Goal: ${fmtHours(data.settings.defaultGoal)}`);
 }
 function patchFast(id, patch) {
   commit(() => {
@@ -1435,94 +1430,20 @@ function setupLinkModal() {
   ] });
 }
 
-/* ---------- alerts (Web Push) ----------
-   This device subscribes to push messages and lists itself in push-subscriptions.json in the
-   data repo. A scheduled GitHub job reads that list and sends the alerts. */
-const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-function b64urlBytes(s) {
-  const b = atob((s + '='.repeat((4 - (s.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
-  return Uint8Array.from(b, c => c.charCodeAt(0));
+/* ---------- alerts ----------
+   Goal alerts come from the companion Android app (Fasting Health Sync): it reads the running fast
+   from the data repo and sets an alarm on the phone for the goal time. This page keeps the
+   "1 hour before" option, which is synced with the rest of the settings. */
+function renderAlerts() {
+  const input = $('#hourBeforeInput');
+  if (input) input.checked = !!data.settings.alertHourBefore;
 }
-async function updateSubs(mutate) {
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const res = await gh('GET', `/repos/${sync.repo}/contents/${SUBS_PATH}?t=${Date.now()}`);
-    let sha = null, file = { version: 1, subs: [] };
-    if (res.ok) {
-      const j = await res.json();
-      sha = j.sha;
-      try { const parsed = JSON.parse(b64decode(j.content || '')); if (parsed && Array.isArray(parsed.subs)) file = parsed; } catch { /* start fresh */ }
-    } else if (res.status !== 404) throw await explain(res);
-    mutate(file);
-    const put = await gh('PUT', `/repos/${sync.repo}/contents/${SUBS_PATH}`, {
-      message: `Alerts: update from ${deviceName()}`,
-      content: b64encode(JSON.stringify(file, null, 2) + '\n'),
-      ...(sha ? { sha } : {}),
-    });
-    if (put.ok) return;
-    if (put.status !== 409 && put.status !== 422) throw await explain(put);
-    await sleep(600 * (attempt + 1));
-  }
-  throw new SyncError('Could not save the alert settings. Try again.');
-}
-async function currentSub() {
-  if (!pushSupported()) return null;
-  const reg = await navigator.serviceWorker.getRegistration();
-  return reg ? reg.pushManager.getSubscription() : null;
-}
-async function renderAlerts() {
-  const line = $('#alertLine'), btn = $('#alertsBtn'), test = $('#testAlertBtn');
-  if (!line) return;
-  $('#hourBeforeInput').checked = !!data.settings.alertHourBefore;
-  let state, text;
-  if (!pushSupported()) { state = 'off'; text = "This browser can't receive alerts. On Android, use Chrome."; }
-  else if (!syncReady()) { state = 'off'; text = 'Turn on sync first. Alerts are sent through your GitHub repository.'; }
-  else if (Notification.permission === 'denied') { state = 'error'; text = 'Notifications are blocked for this app. Allow them in Chrome: site settings → Notifications.'; }
-  else if (await currentSub() && Notification.permission === 'granted') { state = 'ok'; text = 'On for this device.'; }
-  else { state = 'off'; text = 'Off on this device.'; }
-  line.dataset.state = state;
-  line.innerHTML = icon(state === 'ok' ? 'bell' : 'bell-off');
-  line.append(el('span', {}, text));
-  btn.hidden = !pushSupported() || !syncReady() || Notification.permission === 'denied';
-  btn.textContent = state === 'ok' ? 'Turn off on this device' : 'Turn on alerts on this device';
-  btn.className = `btn ${state === 'ok' ? 'btn-ghost' : 'btn-primary'}`;
-  btn.dataset.on = state === 'ok' ? '1' : '';
-  test.hidden = state !== 'ok';
-}
-async function toggleAlerts() {
-  const btn = $('#alertsBtn');
-  btn.disabled = true;
-  try {
-    if (!prefs.deviceId) { prefs.deviceId = uid(); savePrefs(); }
-    if (btn.dataset.on) {
-      const sub = await currentSub();
-      if (sub) await sub.unsubscribe();
-      await updateSubs(f => { f.subs = f.subs.filter(s => s.id !== prefs.deviceId && (!sub || s.endpoint !== sub.endpoint)); });
-      toast('Alerts are off on this device');
-    } else {
-      const perm = await Notification.requestPermission();
-      if (perm !== 'granted') { toast('Notifications were not allowed'); return; }
-      const reg = await navigator.serviceWorker.ready;
-      const sub = (await reg.pushManager.getSubscription())
-        || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64urlBytes(VAPID_PUBLIC) });
-      const json = sub.toJSON();
-      await updateSubs(f => {
-        f.subs = f.subs.filter(s => s.id !== prefs.deviceId && s.endpoint !== json.endpoint);
-        f.subs.push({ id: prefs.deviceId, device: deviceName(), endpoint: json.endpoint, keys: json.keys, addedAt: Date.now() });
-      });
-      toast('Alerts are on for this device');
-    }
-  } catch (e) {
-    toast(e.message || "Couldn't change alerts");
-  } finally {
-    btn.disabled = false;
-    renderAlerts();
-  }
-}
-async function requestTestAlert() {
-  try {
-    await updateSubs(f => { f.testRequestedAt = Date.now(); });
-    toast('Test sent. It arrives with the next check, usually within 15 minutes.');
-  } catch (e) { toast(e.message); }
+// Earlier versions subscribed browsers to Web Push for a GitHub job that is gone: drop that subscription.
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.getRegistration()
+    .then(r => r && r.pushManager && r.pushManager.getSubscription())
+    .then(sub => sub && sub.unsubscribe())
+    .catch(() => {});
 }
 
 /* ---------- workouts ---------- */
@@ -1792,9 +1713,7 @@ function bind() {
     toast('Sync is off on this device. Your data stays here and in the repo.');
   });
   $('#copyLinkBtn').addEventListener('click', setupLinkModal);
-  $('#alertsBtn').addEventListener('click', toggleAlerts);
-  $('#testAlertBtn').addEventListener('click', requestTestAlert);
-  $('#hourBeforeInput').addEventListener('change', e => { setSettings({ alertHourBefore: e.target.checked }); toast(e.target.checked ? 'You’ll also get an alert 1 hour before the goal' : 'Only the goal alert from now on'); });
+  $('#hourBeforeInput').addEventListener('change', e => { setSettings({ alertHourBefore: e.target.checked }); toast(e.target.checked ? 'Your phone will also alert you 1 hour before the goal' : 'Only the goal alert from now on'); });
   $('#exportBtn').addEventListener('click', exportBackup);
   $('#importInput').addEventListener('change', e => {
     const file = e.target.files[0];

@@ -12,11 +12,11 @@ object GitHub {
     class HttpError(val code: Int, msg: String) : IOException(msg)
     data class Remote(val sha: String?, val text: String?)
 
-    private fun open(cfg: Config, method: String, path: String): HttpURLConnection {
+    private fun open(cfg: Config, method: String, path: String, timeout: Int = 20_000): HttpURLConnection {
         val c = URL(Config.API + path).openConnection() as HttpURLConnection
         c.requestMethod = method
-        c.connectTimeout = 15_000
-        c.readTimeout = 20_000
+        c.connectTimeout = minOf(15_000, timeout)
+        c.readTimeout = timeout
         c.useCaches = false
         c.setRequestProperty("Authorization", "Bearer ${cfg.token}")
         c.setRequestProperty("Accept", "application/vnd.github+json")
@@ -36,12 +36,12 @@ object GitHub {
         else -> "GitHub error $code ${msg}".trim()
     }
 
-    fun read(cfg: Config, path: String): Remote {
-        val c = open(cfg, "GET", "/repos/${cfg.repo}/contents/${enc(path)}?t=${System.currentTimeMillis()}")
+    fun read(cfg: Config, path: String, timeout: Int = 20_000): Remote {
+        val c = open(cfg, "GET", "/repos/${cfg.repo}/contents/${enc(path)}?t=${System.currentTimeMillis()}", timeout)
         try {
             val code = c.responseCode
             if (code == 404) {
-                val r = open(cfg, "GET", "/repos/${cfg.repo}")
+                val r = open(cfg, "GET", "/repos/${cfg.repo}", timeout)
                 val rc = r.responseCode
                 r.disconnect()
                 if (rc !in 200..299) throw HttpError(rc, explain(rc, ""))
