@@ -33,7 +33,19 @@ markers so they propagate), and writes it back if anything changed. GitHub refus
 changed since it was read; the app then reads, merges and tries again. It syncs on open, when the app comes
 back to the foreground, a moment after every change, and every 3 minutes while open.
 
+## Goal alerts
+
+`.github/workflows/alerts.yml` runs about every 5 minutes (GitHub may delay it, so allow up to ~15 min).
+It reads the data repo and sends a Web Push notification to every device that turned alerts on
+(Settings → Alerts): when the current fast reaches its goal, and optionally 1 hour before.
+
+- Devices register in `push-subscriptions.json` in the data repo. What was already sent is kept in `alert-state.json`.
+- Secrets in this repo: `DATA_TOKEN` (the same fine-grained token) and `VAPID_PRIVATE_KEY`. The public key is in `app.js` and the workflow.
+- Manual test: Actions → Fasting alerts → Run workflow → tick "Send a test alert".
+- The job never fails on purpose (a failing schedule would email every 5 minutes). Problems show as annotations on the run.
+
 ## Files
 
-`index.html`, `style.css`, `app.js` (all logic), `sw.js` (offline cache), `manifest.webmanifest`, `icons/`.
-No build step, no dependencies.
+`index.html`, `style.css`, `app.js` (all logic), `sw.js` (offline cache + notifications), `manifest.webmanifest`, `icons/`,
+`vendor/qrcode.js` (QR code for setting up a phone; MIT, Kazuhiko Arase), `alerts/` (the alert job; uses `web-push`).
+No build step.
