@@ -16,8 +16,9 @@ class PrivacyActivity : ComponentActivity() {
                 setPadding(pad, pad * 2, pad, pad)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
                 text = "Fasting Health Sync: privacy\n\n" +
-                    "This personal app reads two things from Health Connect: your step count and the calories in the food you log. " +
-                    "It adds them up per day and saves those daily totals to your own private GitHub repository, " +
+                    "This personal app reads three things from Health Connect: your step count, the food you log " +
+                    "(calories, protein, carbs and fat) and your weight. It keeps one value per day (totals, last weigh-in) and saves those " +
+                    "to your own private GitHub repository, " +
                     "where your Fasting app reads them.\n\n" +
                     "It reads nothing else, shares nothing with anyone else, and has no ads or analytics. " +
                     "You can remove its access at any time in Health Connect."

@@ -46,10 +46,12 @@ It reads the data repo and sends a Web Push notification to every device that tu
 
 ## Steps & calories (Samsung Health)
 
-`android/` is a small companion app, **Fasting Health Sync**. It reads daily steps and calories eaten from
-Android's Health Connect, where Samsung Health shares them, and merges the daily totals into `health.json` in the
-data repo about every 30 minutes (WorkManager, background reading permission). The web app reads that file
-for the **Dashboard** tab.
+`android/` is a small companion app, **Fasting Health Sync**. It reads daily steps, calories eaten
+(with protein, carbs and fat) and weight (last weigh-in of the day) from Android's Health Connect, where Samsung Health
+shares them, and merges the daily values into `health.json` in the data repo about every 30 minutes (WorkManager,
+background reading permission). The web app reads that file for the **Dashboard** tab and for the
+**Calories & macros** screen (tap Calories on the Dashboard: day, week or month, macro split in % and grams).
+When a newly allowed data type appears (such as weight), the app reads its history once.
 
 - Install: download the APK from the latest release, then in the Fasting app on the phone go to Settings → Steps & calories → Connect.
   That opens the companion app through `fastinghealth://setup?d=…` with the token filled in.

@@ -29,18 +29,23 @@ object SyncEngine {
             val granted = client.permissionController.getGrantedPermissions()
             val steps = Health.STEPS in granted
             val food = Health.FOOD in granted
-            if (!steps && !food) throw IllegalStateException("Health Connect access isn't allowed yet.")
+            val weight = Health.WEIGHT in granted
+            if (!steps && !food && !weight) throw IllegalStateException("Health Connect access isn't allowed yet.")
             if (!foreground && Health.BACKGROUND !in granted) {
                 throw IllegalStateException("Background reading isn't allowed, so it only syncs when you open this app.")
             }
+            // A newly allowed data type (like weight) gets its history read once, then 14 days per run.
+            val types = listOfNotNull("food".takeIf { food }, "macros".takeIf { food }, "steps".takeIf { steps }, "weight".takeIf { weight }).joinToString(",")
+            val covered = cfg.backfilled && cfg.backfilledTypes.split(",").containsAll(types.split(","))
             val days = when {
-                cfg.backfilled -> 14
+                covered -> 14
                 Health.HISTORY in granted -> 365
                 else -> 30
             }
-            val read = Health.readDays(client, days, steps, food)
+            val read = Health.readDays(client, days, steps, food, weight)
             val summary = withContext(Dispatchers.IO) { push(cfg, read, days) }
             cfg.backfilled = true
+            cfg.backfilledTypes = types
             cfg.lastSync = System.currentTimeMillis()
             cfg.lastError = ""
             cfg.lastSummary = summary
@@ -73,6 +78,12 @@ object SyncEngine {
                 val o = JSONObject()
                 v.steps?.let { o.put("steps", it) }
                 v.kcalIn?.let { o.put("kcalIn", Math.round(it)) }
+                v.weightKg?.let { o.put("weightKg", Math.round(it * 10) / 10.0) }
+                if (v.kcalIn != null) { // macros only make sense next to logged food
+                    v.proteinG?.let { o.put("proteinG", Math.round(it * 10) / 10.0) }
+                    v.carbsG?.let { o.put("carbsG", Math.round(it * 10) / 10.0) }
+                    v.fatG?.let { o.put("fatG", Math.round(it * 10) / 10.0) }
+                }
                 merged[d.toString()] = o
             }
             val summary = summarize(read[today])
@@ -95,6 +106,7 @@ object SyncEngine {
         val nf = NumberFormat.getIntegerInstance()
         val steps = d?.steps?.let { "${nf.format(it)} steps" } ?: "no steps yet"
         val food = d?.kcalIn?.let { "${nf.format(Math.round(it))} kcal eaten" } ?: "no food logged yet"
-        return "Today: $steps, $food"
+        val weight = d?.weightKg?.let { ", weighed ${"%.1f".format(it)} kg" } ?: ""
+        return "Today: $steps, $food$weight"
     }
 }

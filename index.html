@@ -12,7 +12,7 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 <script>
   // Apply the saved theme before first paint, so dark mode doesn't flash white.
   (function () {
@@ -34,8 +34,8 @@
       Fasting
     </div>
     <nav class="side-nav" aria-label="Main">
-      <button class="nav-btn" type="button" data-nav="timer"><i data-i="timer"></i><span>Timer</span></button>
       <button class="nav-btn" type="button" data-nav="dashboard"><i data-i="chart"></i><span>Dashboard</span></button>
+      <button class="nav-btn" type="button" data-nav="timer"><i data-i="timer"></i><span>Timer</span></button>
       <button class="nav-btn" type="button" data-nav="history"><i data-i="history"></i><span>History</span></button>
       <button class="nav-btn" type="button" data-nav="settings"><i data-i="settings"></i><span>Settings</span></button>
     </nav>
@@ -132,7 +132,7 @@
       <div class="tiles dash-tiles" id="dashTiles"></div>
       <div class="card connect-card" id="dashConnect" hidden>
         <div>
-          <h2>Add steps and calories</h2>
+          <h2>Add steps, food and weight</h2>
           <p class="muted small">Connect Samsung Health with the small Android companion app. It takes about a minute.</p>
         </div>
         <button class="btn btn-primary btn-sm" type="button" data-nav="settings">Set it up</button>
@@ -147,14 +147,46 @@
           <div class="chart-box dash-chart" id="chartSteps"></div>
         </div>
         <div class="card chart-card">
-          <div class="card-head"><h2><span class="key food"></span>Calories eaten</h2><span class="muted small">Logged food, per day</span></div>
+          <div class="card-head"><h2><span class="key food"></span>Calories eaten</h2><button class="btn-link" type="button" id="calDetails">Macros, by day, week or month</button></div>
           <div class="chart-box dash-chart" id="chartFood"></div>
+        </div>
+        <div class="card chart-card">
+          <div class="card-head"><h2><span class="key weight"></span>Weight</h2><span class="muted small">Last weigh-in of each day, kg</span></div>
+          <div class="chart-box dash-chart" id="chartWeight"></div>
         </div>
       </div>
       <details class="card table-card">
         <summary>Show as a table</summary>
         <div class="table-wrap" id="dashTable"></div>
       </details>
+    </section>
+
+    <!-- CALORIES & MACROS (opened from the Dashboard) -->
+    <section class="view" id="view-calories" aria-labelledby="h-cal">
+      <button class="back-btn" type="button" id="calBack"><i data-i="chevron-left"></i>Dashboard</button>
+      <div class="view-head">
+        <h1 class="view-title" id="h-cal">Calories &amp; macros</h1>
+        <div class="seg seg-sm" role="group" aria-label="Period">
+          <button type="button" data-period="day">Day</button>
+          <button type="button" data-period="week">Week</button>
+          <button type="button" data-period="month">Month</button>
+        </div>
+      </div>
+      <div class="period-nav">
+        <button class="icon-btn" type="button" id="calPrev" aria-label="Previous period"><i data-i="chevron-left"></i></button>
+        <div class="period-label" id="calLabel" aria-live="polite"></div>
+        <button class="icon-btn" type="button" id="calNext" aria-label="Next period"><i data-i="chevron-right"></i></button>
+      </div>
+      <div class="card cal-summary" id="calSummary"></div>
+      <div class="card chart-card" id="calChartCard">
+        <div class="card-head"><h2>Calories by macro</h2><span class="muted small">Per day</span></div>
+        <div class="legend" id="calLegend"></div>
+        <div class="chart-box dash-chart" id="chartMacros"></div>
+      </div>
+      <div class="card table-card" id="calTableCard">
+        <h2>Day by day</h2>
+        <div class="table-wrap" id="calTable"></div>
+      </div>
     </section>
 
     <!-- HISTORY -->
@@ -233,13 +265,13 @@
         </div>
 
         <div class="card" id="healthCard">
-          <h2>Steps &amp; calories</h2>
+          <h2>Steps, food &amp; weight</h2>
           <p class="sync-line" id="healthLine"></p>
-          <p class="muted small">Samsung Health shares your steps and logged food with Android's Health Connect. The companion app <strong>Fasting Health Sync</strong> reads the daily totals there and saves them to your data repository about every 30 minutes, for the Dashboard.</p>
+          <p class="muted small">Samsung Health shares your steps, logged food (calories, protein, carbs, fat) and weight with Android's Health Connect. The companion app <strong>Fasting Health Sync</strong> reads the daily totals there and saves them to your data repository about every 30 minutes, for the Dashboard.</p>
           <ol class="setup-steps">
             <li><a class="btn btn-ghost btn-sm" id="apkLink" href="#"><i data-i="download"></i>Download the Android app</a><span class="muted small">Install it. Android asks once to allow installs from Chrome.</span></li>
             <li><a class="btn btn-primary btn-sm" id="connectHealthBtn" href="#">Connect it</a><span class="muted small" id="connectHint"></span></li>
-            <li><span class="muted small">In the app, tap <em>Allow access in Health Connect</em> and <em>Allow running in the background</em>.</span></li>
+            <li><span class="muted small">In the app, tap <em>Allow access in Health Connect</em> and <em>Allow running in the background</em>. Already installed? Get the new version from step 1 and tap <em>Allow access</em> again to add weight.</span></li>
           </ol>
           <label class="setting">
             <div><div class="setting-name">Daily steps goal</div><div class="setting-desc">Shown as a line on the steps chart. 0 hides it.</div></div>
@@ -279,8 +311,8 @@
   </main>
 
   <nav class="tabbar" aria-label="Main">
-    <button class="tab-btn" type="button" data-nav="timer"><i data-i="timer"></i><span>Timer</span></button>
     <button class="tab-btn" type="button" data-nav="dashboard"><i data-i="chart"></i><span>Dashboard</span></button>
+    <button class="tab-btn" type="button" data-nav="timer"><i data-i="timer"></i><span>Timer</span></button>
     <button class="tab-btn" type="button" data-nav="history"><i data-i="history"></i><span>History</span></button>
     <button class="tab-btn" type="button" data-nav="settings"><i data-i="settings"></i><span>Settings</span></button>
   </nav>
@@ -288,7 +320,7 @@
 
 <dialog id="dlg" aria-modal="true"></dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="vendor/qrcode.js?v=5"></script>
-<script src="app.js?v=5"></script>
+<script src="vendor/qrcode.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

@@ -27,6 +27,10 @@ class Config(ctx: Context) {
     var backfilled: Boolean
         get() = p.getBoolean("backfilled", false)
         set(v) = p.edit().putBoolean("backfilled", v).apply()
+    /** Which data types the last full history read covered, e.g. "food,steps,weight". */
+    var backfilledTypes: String
+        get() = p.getString("backfilledTypes", if (backfilled) "food,steps" else "")!!
+        set(v) = p.edit().putString("backfilledTypes", v).apply()
 
     val ready get() = token.isNotBlank() && repo.isNotBlank()
 

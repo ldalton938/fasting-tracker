@@ -100,11 +100,11 @@ class MainActivity : ComponentActivity() {
             }
             val granted = client.permissionController.getGrantedPermissions()
             val wanted = Health.wanted(client)
-            val haveRead = Health.STEPS in granted && Health.FOOD in granted
+            val haveRead = Health.STEPS in granted && Health.FOOD in granted && Health.WEIGHT in granted
             accessRow.text = when {
-                haveRead && wanted.all { it in granted } -> "✓  Health Connect: steps and calories eaten allowed"
-                haveRead -> "✓  Health Connect: steps and calories eaten allowed (some extras are off)"
-                else -> "2.  Allow this app to read steps and nutrition in Health Connect."
+                haveRead && wanted.all { it in granted } -> "✓  Health Connect: steps, calories eaten and weight allowed"
+                haveRead -> "✓  Health Connect: steps, calories eaten and weight allowed (some extras are off)"
+                else -> "2.  Allow this app to read steps, nutrition and weight in Health Connect."
             }
             accessBtn.visibility = if (wanted.all { it in granted }) View.GONE else View.VISIBLE
             val pm = getSystemService(PowerManager::class.java)
@@ -176,7 +176,7 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(24), dp(40), dp(24), dp(32))
         }
         col.addView(text("Fasting Health Sync", 26f, bold = true, top = 0))
-        col.addView(text("Sends your daily steps and calories eaten from Samsung Health (through Health Connect) to the Fasting app's dashboard. Nothing else is read.", 15f))
+        col.addView(text("Sends your daily steps, calories eaten (with protein, carbs and fat) and weight from Samsung Health (through Health Connect) to the Fasting app's dashboard. Nothing else is read.", 15f))
 
         connectRow = text("", top = 28)
         col.addView(connectRow)
