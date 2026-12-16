@@ -1,0 +1,939 @@
+/* Fasting: a personal fasting timer.
+   Local-first (localStorage). Optional sync to one JSON file in a private GitHub repo. */
+'use strict';
+(() => {
+
+const H = 3600e3, MIN = 60e3, DAY = 864e5;
+const DATA_KEY = 'ft.data.v1', PREFS_KEY = 'ft.prefs.v1', SYNC_KEY = 'ft.sync.v1';
+const DEFAULT_REPO = 'moviemakerjapann-bit/fasting-data';
+const DEFAULT_PATH = 'fasting-data.json';
+const GOAL_PRESETS = [12, 14, 16, 18, 20, 24, 36, 48];
+const RING_C = 2 * Math.PI * 104;
+const VIEWS = ['timer', 'history', 'settings'];
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+/* ---------- icons (Lucide-style paths, ISC licence) ---------- */
+const ICONS = {
+  timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M9.5 2h5"/>',
+  history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+  settings: '<path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+  moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  'cloud-check': '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/><path d="m9.5 13.5 2 2 3.5-3.5"/>',
+  'cloud-off': '<path d="m2 2 20 20"/><path d="M5.78 5.78A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.31-.19"/><path d="M21.53 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7 7 0 0 0 10 5.07"/>',
+  refresh: '<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>',
+  alert: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>',
+  flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
+  play: '<path d="M7 4.5v15l12.5-7.5z" fill="currentColor" stroke="none"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" stroke="none"/>',
+  pencil: '<path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  download: '<path d="M12 15V3M7 10l5 5 5-5M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>',
+  upload: '<path d="M12 3v12M17 8l-5-5-5 5M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+};
+function icon(name, cls = '') {
+  return `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+}
+function el(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') n.className = v;
+    else if (k === 'html') n.innerHTML = v; // trusted strings only (icons)
+    else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat()) {
+    if (c == null || c === false) continue;
+    n.append(c.nodeType ? c : document.createTextNode(String(c)));
+  }
+  return n;
+}
+
+/* ---------- storage & data model ---------- */
+function loadJSON(key) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } }
+function saveJSON(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage full or blocked */ } }
+const num = v => (typeof v === 'number' && Number.isFinite(v)) ? v : null;
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const roundGoal = h => Math.round(clamp(h, 1, 168) * 60) / 60;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+
+function emptyData() {
+  return { version: 1, settings: { defaultGoal: 16, streakHours: 16, updatedAt: 0 }, fasts: [] };
+}
+function sanitizeFast(f) {
+  if (!f || typeof f !== 'object' || typeof f.id !== 'string' || !f.id) return null;
+  const start = num(f.start);
+  if (start == null) return null;
+  const out = {
+    id: f.id,
+    start,
+    end: f.end == null ? null : num(f.end),
+    goal: roundGoal(num(f.goal) ?? 16),
+    note: typeof f.note === 'string' ? f.note.slice(0, 500) : '',
+    updatedAt: num(f.updatedAt) ?? 0,
+  };
+  if (f.deleted) out.deleted = true;
+  return out;
+}
+function sanitizeData(raw) {
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.fasts)) return null;
+  const s = raw.settings && typeof raw.settings === 'object' ? raw.settings : {};
+  return normalize({
+    settings: {
+      defaultGoal: roundGoal(num(s.defaultGoal) ?? 16),
+      streakHours: roundGoal(num(s.streakHours) ?? 16),
+      updatedAt: num(s.updatedAt) ?? 0,
+    },
+    fasts: raw.fasts.map(sanitizeFast).filter(Boolean),
+  });
+}
+/* One canonical shape (fixed key order, fasts sorted) so two copies compare as strings. */
+function normalize(d) {
+  return {
+    version: 1,
+    settings: { defaultGoal: d.settings.defaultGoal, streakHours: d.settings.streakHours, updatedAt: d.settings.updatedAt },
+    fasts: d.fasts.map(f => {
+      const o = { id: f.id, start: f.start, end: f.end, goal: f.goal, note: f.note, updatedAt: f.updatedAt };
+      if (f.deleted) o.deleted = true;
+      return o;
+    }).sort((a, b) => a.start - b.start || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+  };
+}
+const canon = d => JSON.stringify(normalize(d));
+/* Last write wins per fast (and for settings). Ties are broken the same way on every device. */
+function pickNewer(a, b) {
+  if (a.updatedAt !== b.updatedAt) return a.updatedAt > b.updatedAt ? a : b;
+  return JSON.stringify(a) >= JSON.stringify(b) ? a : b;
+}
+function mergeData(a, b) {
+  const byId = new Map(a.fasts.map(f => [f.id, f]));
+  for (const f of b.fasts) byId.set(f.id, byId.has(f.id) ? pickNewer(byId.get(f.id), f) : f);
+  return normalize({ settings: pickNewer(a.settings, b.settings), fasts: [...byId.values()] });
+}
+
+let data = sanitizeData(loadJSON(DATA_KEY)) || emptyData();
+let prefs = Object.assign({ theme: 'auto', display: 'elapsed', view: 'timer' }, loadJSON(PREFS_KEY));
+let sync = Object.assign({ apiBase: 'https://api.github.com', repo: DEFAULT_REPO, path: DEFAULT_PATH, token: '', lastSyncAt: 0, lastError: '' }, loadJSON(SYNC_KEY));
+let syncState = 'off';
+
+const saveData = () => saveJSON(DATA_KEY, data);
+const savePrefs = () => saveJSON(PREFS_KEY, prefs);
+const saveSync = () => saveJSON(SYNC_KEY, sync);
+
+function commit(fn) {
+  fn();
+  data = normalize(data);
+  saveData();
+  renderAll();
+  scheduleSync();
+}
+const liveFasts = () => data.fasts.filter(f => !f.deleted);
+function activeFast() {
+  let a = null;
+  for (const f of liveFasts()) if (f.end == null && (!a || f.start > a.start)) a = f;
+  return a;
+}
+const doneFasts = () => liveFasts().filter(f => f.end != null).sort((a, b) => b.end - a.end);
+const findFast = id => data.fasts.find(f => f.id === id);
+const nextStamp = prev => Math.max(Date.now(), (prev || 0) + 1);
+
+/* ---------- actions ---------- */
+function startFast(start = Date.now()) {
+  if (activeFast()) return;
+  commit(() => data.fasts.push({ id: uid(), start, end: null, goal: data.settings.defaultGoal, note: '', updatedAt: Date.now() }));
+  toast(`Fast started. Goal: ${fmtHours(data.settings.defaultGoal)}`);
+}
+function patchFast(id, patch) {
+  commit(() => {
+    const f = findFast(id);
+    if (f) Object.assign(f, patch, { updatedAt: nextStamp(f.updatedAt) });
+  });
+}
+function setSettings(patch) {
+  commit(() => Object.assign(data.settings, patch, { updatedAt: nextStamp(data.settings.updatedAt) }));
+}
+function deleteFast(id) {
+  patchFast(id, { deleted: true });
+  toast('Fast deleted', { label: 'Undo', fn: () => patchFast(id, { deleted: false }) });
+}
+
+/* ---------- time helpers ---------- */
+const pad = n => String(n).padStart(2, '0');
+const dfDay = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+const dfTime = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
+const dfMonth = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' });
+const dfWd = new Intl.DateTimeFormat('en-GB', { weekday: 'short' });
+const dfWdNarrow = new Intl.DateTimeFormat('en-GB', { weekday: 'narrow' });
+function startOfDay(ts) { const d = new Date(ts); d.setHours(0, 0, 0, 0); return d.getTime(); }
+function addDays(ts, n) { const d = new Date(ts); d.setDate(d.getDate() + n); return startOfDay(d.getTime()); }
+function dayKey(ts) { const d = new Date(ts); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+function keyToTs(k) { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d).getTime(); }
+function toLocalInput(ts) { const d = new Date(ts); return `${dayKey(ts)}T${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function fromLocalInput(v) { if (!v) return null; const t = new Date(v).getTime(); return Number.isFinite(t) ? t : null; }
+function fmtClock(ms) {
+  const s = Math.floor(Math.max(0, ms) / 1000);
+  return `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
+}
+function fmtDur(ms) {
+  const m = Math.floor(Math.max(0, ms) / MIN), h = Math.floor(m / 60);
+  return h ? `${h}h ${pad(m % 60)}m` : `${m % 60}m`;
+}
+function fmtHours(h) {
+  const whole = Math.floor(h), mins = Math.round((h - whole) * 60);
+  return mins ? `${whole}h ${pad(mins)}m` : `${whole}h`;
+}
+function fmtWhen(ts) { // "Today, 20:15" / "Tue 15 Dec, 20:15"
+  const d = startOfDay(ts), today = startOfDay(Date.now()), t = dfTime.format(ts);
+  if (d === today) return `Today, ${t}`;
+  if (d === addDays(today, -1)) return `Yesterday, ${t}`;
+  if (d === addDays(today, 1)) return `Tomorrow, ${t}`;
+  return `${dfDay.format(ts)}, ${t}`;
+}
+function fmtRel(ts) { // "12:15 tomorrow"
+  const d = startOfDay(ts), today = startOfDay(Date.now()), t = dfTime.format(ts);
+  if (d === today) return `${t} today`;
+  if (d === addDays(today, 1)) return `${t} tomorrow`;
+  if (d === addDays(today, -1)) return `${t} yesterday`;
+  return `${t}, ${dfDay.format(ts)}`;
+}
+function ago(ts) {
+  if (!ts) return 'never';
+  const s = (Date.now() - ts) / 1000;
+  if (s < 45) return 'just now';
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  return dfDay.format(ts);
+}
+
+/* ---------- streaks ----------
+   A day counts when a fast reaches the streak threshold (X hours) on that day.
+   A fast that keeps going past midnight also counts for every later day it covers,
+   so a 36 h fast covers two days in a row. */
+function streakInfo(now = Date.now()) {
+  const X = data.settings.streakHours * H, days = new Set();
+  for (const f of liveFasts()) {
+    const end = f.end ?? now;
+    if (end - f.start < X) continue;
+    const last = startOfDay(end);
+    for (let d = startOfDay(f.start + X), guard = 0; d <= last && guard < 400; d = addDays(d, 1), guard++) days.add(dayKey(d));
+  }
+  const today = startOfDay(now), todayDone = days.has(dayKey(today));
+  let cur = 0;
+  for (let d = todayDone ? today : addDays(today, -1); days.has(dayKey(d)); d = addDays(d, -1)) cur++;
+  let best = 0, run = 0, prev = null;
+  for (const k of [...days].sort()) {
+    run = prev && dayKey(addDays(keyToTs(prev), 1)) === k ? run + 1 : 1;
+    best = Math.max(best, run);
+    prev = k;
+  }
+  return { days, cur, best, todayDone };
+}
+
+/* ---------- rendering ---------- */
+let reachedNotified = null;
+
+function tick() {
+  const now = Date.now(), f = activeFast();
+  const fill = $('#ringFill'), label = $('#ringLabel'), time = $('#ringTime'), sub = $('#ringSub'), card = $('#timerCard');
+  if (!f) {
+    const g = data.settings.defaultGoal;
+    card.classList.remove('is-reached');
+    fill.style.strokeDashoffset = RING_C;
+    fill.style.opacity = 0;
+    label.textContent = 'Ready';
+    time.textContent = prefs.display === 'remaining' ? fmtClock(g * H) : fmtClock(0);
+    sub.textContent = `${fmtHours(g)} goal`;
+    document.title = 'Fasting';
+    return;
+  }
+  const goalMs = f.goal * H, elapsed = now - f.start, goalAt = f.start + goalMs, reached = elapsed >= goalMs;
+  const p = clamp(elapsed / goalMs, 0, 1);
+  card.classList.toggle('is-reached', reached);
+  fill.style.opacity = p > 0 ? 1 : 0;
+  fill.style.strokeDashoffset = RING_C * (1 - p);
+  if (prefs.display === 'remaining') {
+    if (reached) {
+      label.textContent = 'Past goal';
+      time.textContent = '+' + fmtClock(elapsed - goalMs);
+      sub.textContent = `Reached at ${fmtRel(goalAt)}`;
+    } else {
+      label.textContent = 'Remaining';
+      time.textContent = fmtClock(goalMs - elapsed);
+      sub.textContent = `Goal at ${fmtRel(goalAt)}`;
+    }
+  } else {
+    label.textContent = 'Elapsed';
+    time.textContent = fmtClock(elapsed);
+    sub.textContent = reached ? `Goal reached, +${fmtDur(elapsed - goalMs)}` : `${Math.floor(p * 100)}% of ${fmtHours(f.goal)}`;
+  }
+  $('#goalAtLabel').textContent = reached ? 'Goal reached' : 'Goal at';
+  $('#goalAt').textContent = fmtWhen(goalAt);
+  document.title = `${time.textContent} · Fasting`;
+  if (reached && elapsed - goalMs < 5000 && reachedNotified !== f.id) {
+    reachedNotified = f.id;
+    toast(`Goal reached: ${fmtHours(f.goal)}`);
+    if (navigator.vibrate) navigator.vibrate([120, 80, 120]);
+  }
+}
+
+function renderTimer() {
+  const f = activeFast();
+  document.body.classList.toggle('fasting', !!f);
+  $$('[data-display]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.display === prefs.display)));
+  if (!f) {
+    const g = data.settings.defaultGoal, isPreset = GOAL_PRESETS.includes(g);
+    $('#goalChips').replaceChildren(
+      ...GOAL_PRESETS.map(h => el('button', { type: 'button', class: 'chip', 'aria-pressed': String(h === g), onclick: () => setSettings({ defaultGoal: h }) }, `${h}h`)),
+      el('button', { type: 'button', class: 'chip', 'aria-pressed': String(!isPreset), onclick: () => goalModal(g, v => setSettings({ defaultGoal: v })) }, isPreset ? 'Custom' : fmtHours(g)),
+    );
+  } else {
+    $('#startedAt').textContent = fmtWhen(f.start);
+    $('#goalVal').textContent = fmtHours(f.goal);
+  }
+}
+
+function renderStreak() {
+  const s = streakInfo(), X = data.settings.streakHours, today = startOfDay(Date.now());
+  $('#streakNum').textContent = s.cur;
+  $('#streakUnit').textContent = s.cur === 1 ? 'day' : 'days';
+  $('#streakSub').textContent = `Current streak of days with a ${fmtHours(X)}+ fast`;
+  const cells = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = addDays(today, -i), on = s.days.has(dayKey(d));
+    cells.push(el('div', { class: `wd${on ? ' on' : ''}${i === 0 ? ' today' : ''}`, title: `${dfDay.format(d)}: ${on ? 'counted' : 'not counted'}` },
+      el('span', { class: 'dot', html: on ? icon('check') : '' }),
+      el('span', {}, i === 0 ? 'Today' : dfWd.format(d))));
+  }
+  $('#weekDots').replaceChildren(...cells);
+  $('#streakFoot').textContent = `Best streak: ${s.best} ${s.best === 1 ? 'day' : 'days'}. Today ${s.todayDone ? 'counts already' : 'is not counted yet'}.`;
+}
+
+function fastItem(f) {
+  const now = Date.now(), end = f.end ?? now, dur = end - f.start, met = f.end != null && dur >= f.goal * H;
+  const sameDay = startOfDay(f.start) === startOfDay(end);
+  const range = f.end == null
+    ? `${dfTime.format(f.start)} → now`
+    : `${dfTime.format(f.start)} → ${sameDay ? '' : dfWd.format(f.end) + ' '}${dfTime.format(f.end)}`;
+  const status = f.end == null
+    ? el('span', { class: 'fi-goal live' }, 'In progress')
+    : el('span', { class: `fi-goal${met ? ' met' : ''}`, html: met ? icon('check') : '' }, `Goal ${fmtHours(f.goal)}`);
+  return el('button', { type: 'button', class: 'fast-item', onclick: () => (f.end == null ? go('timer') : editFastModal(f)) },
+    el('div', { class: 'fi-left' },
+      el('div', { class: 'fi-title' }, dfDay.format(f.start)),
+      el('div', { class: 'fi-sub' }, range, f.note ? ` · ${f.note}` : '')),
+    el('div', { class: 'fi-right' }, el('div', { class: 'fi-dur' }, fmtDur(dur)), status));
+}
+
+function renderRecent() {
+  const list = doneFasts().slice(0, 3);
+  $('#recentList').replaceChildren(...(list.length ? list.map(fastItem) : [el('p', { class: 'empty' }, 'Your finished fasts will show up here.')]));
+}
+
+function renderHistory() {
+  const s = streakInfo(), now = Date.now();
+  const last30 = doneFasts().filter(f => f.end >= now - 30 * DAY);
+  const avg = last30.length ? last30.reduce((t, f) => t + (f.end - f.start), 0) / last30.length : 0;
+  const tile = (label, value, unit) => el('div', { class: 'tile' }, el('div', { class: 'tile-label' }, label),
+    el('div', { class: 'tile-value' }, value, unit ? el('span', { class: 'tile-unit' }, unit) : null));
+  $('#tiles').replaceChildren(
+    tile('Current streak', s.cur, s.cur === 1 ? 'day' : 'days'),
+    tile('Best streak', s.best, s.best === 1 ? 'day' : 'days'),
+    tile('Fasts, last 30 days', last30.length),
+    tile('Average, last 30 days', avg ? fmtDur(avg) : '–'),
+  );
+  renderChart();
+  const all = liveFasts().sort((a, b) => b.start - a.start);
+  const out = [];
+  let month = '';
+  for (const f of all) {
+    const m = dfMonth.format(f.start);
+    if (m !== month) { month = m; out.push(el('h3', { class: 'month-head' }, m)); }
+    out.push(fastItem(f));
+  }
+  $('#historyList').replaceChildren(...(out.length ? out : [el('p', { class: 'empty' }, 'No fasts yet. Start one from the Timer, or add a past fast.')]));
+}
+
+function barPath(x, base, w, h, r) {
+  if (h <= 0) return '';
+  r = Math.min(r, w / 2, h);
+  const top = base - h;
+  return `M${x},${base}V${top + r}A${r},${r} 0 0 1 ${x + r},${top}H${x + w - r}A${r},${r} 0 0 1 ${x + w},${top + r}V${base}Z`;
+}
+
+function renderChart() {
+  const box = $('#chart');
+  if (!box || !box.clientWidth) return;
+  const W = box.clientWidth, Ht = box.clientHeight || 200, now = Date.now(), today = startOfDay(now);
+  const X = data.settings.streakHours;
+  const longest = new Map();
+  for (const f of liveFasts()) {
+    const end = f.end ?? now, k = dayKey(end), v = (end - f.start) / H;
+    if (!longest.has(k) || longest.get(k).v < v) longest.set(k, { v, live: f.end == null });
+  }
+  const cols = [];
+  for (let i = 13; i >= 0; i--) { const d = addDays(today, -i); cols.push({ d, ...(longest.get(dayKey(d)) || { v: 0, live: false }) }); }
+  const maxV = Math.max(X, ...cols.map(c => c.v));
+  const step = maxV <= 24 ? 6 : maxV <= 48 ? 12 : maxV <= 96 ? 24 : 48;
+  const top = Math.max(step, Math.ceil(maxV / step) * step);
+  const padL = 34, padR = 4, padT = 22, padB = 40;
+  const pw = W - padL - padR, ph = Ht - padT - padB, band = pw / cols.length, bw = Math.max(4, Math.min(24, band - 6));
+  const y = v => padT + ph * (1 - v / top);
+  let svg = `<svg viewBox="0 0 ${W} ${Ht}" width="${W}" height="${Ht}" role="img" aria-label="Longest fast that ended each day, last 14 days">`;
+  for (let t = 0; t <= top; t += step) {
+    svg += `<line class="c-grid" x1="${padL}" x2="${W - padR}" y1="${y(t)}" y2="${y(t)}"/>`;
+    svg += `<text class="c-axis" x="${padL - 8}" y="${y(t)}" dy="0.32em" text-anchor="end">${t}h</text>`;
+  }
+  cols.forEach((c, i) => {
+    const x = padL + band * i + (band - bw) / 2, cx = padL + band * i + band / 2, isToday = i === cols.length - 1;
+    if (c.v > 0) svg += `<path class="c-bar${c.live ? ' live' : ''}" data-i="${i}" d="${barPath(x, y(0), bw, y(0) - y(c.v), 4)}"/>`;
+    svg += `<text class="c-axis${isToday ? ' today' : ''}" x="${cx}" y="${Ht - padB + 17}" text-anchor="middle">${dfWdNarrow.format(c.d)}</text>`;
+    svg += `<text class="c-axis${isToday ? ' today' : ''}" x="${cx}" y="${Ht - padB + 32}" text-anchor="middle">${new Date(c.d).getDate()}</text>`;
+  });
+  svg += `<line class="c-ref" x1="${padL}" x2="${W - padR}" y1="${y(X)}" y2="${y(X)}"/>`;
+  svg += `<text class="c-ref-label" x="${W - padR}" y="${y(X) - 7}" text-anchor="end">Streak threshold ${fmtHours(X)}</text>`;
+  cols.forEach((c, i) => {
+    const desc = `${dfDay.format(c.d)}: ${c.v ? fmtDur(c.v * H) + (c.live ? ' so far' : '') : 'no fast'}`;
+    svg += `<rect class="c-hit" data-i="${i}" x="${padL + band * i}" y="${padT}" width="${band}" height="${ph + padB}" tabindex="0" role="img" aria-label="${desc}"/>`;
+  });
+  svg += '</svg><div class="tip" aria-hidden="true"></div>';
+  box.innerHTML = svg;
+
+  const tip = $('.tip', box);
+  const show = i => {
+    const c = cols[i];
+    const note = c.live ? 'In progress' : c.v >= X ? 'Reached the threshold' : c.v ? 'Below the threshold' : '';
+    tip.replaceChildren(el('strong', {}, c.v ? fmtDur(c.v * H) : 'No fast'), el('span', {}, dfDay.format(c.d)), note ? el('span', {}, note) : '');
+    tip.style.left = clamp(padL + band * i + band / 2, 70, W - 70) + 'px';
+    tip.style.top = (c.v ? y(c.v) : y(0)) - 10 + 'px';
+    tip.classList.add('show');
+    $$('.c-bar', box).forEach(b => b.classList.toggle('hover', b.dataset.i === String(i)));
+  };
+  const hide = () => { tip.classList.remove('show'); $$('.c-bar', box).forEach(b => b.classList.remove('hover')); };
+  $$('.c-hit', box).forEach(r => {
+    const i = +r.dataset.i;
+    r.addEventListener('pointerenter', () => show(i));
+    r.addEventListener('pointerdown', () => show(i));
+    r.addEventListener('focus', () => show(i));
+    r.addEventListener('blur', hide);
+  });
+  box.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') hide(); });
+  box._hide = hide;
+}
+
+function renderSettings() {
+  const a = document.activeElement;
+  const setVal = (sel, v) => { const i = $(sel); if (i !== a) i.value = v; };
+  setVal('#defaultGoalInput', +data.settings.defaultGoal.toFixed(2));
+  setVal('#streakInput', +data.settings.streakHours.toFixed(2));
+  setVal('#repoInput', sync.repo);
+  setVal('#pathInput', sync.path);
+  $('#tokenInput').placeholder = sync.token ? `Saved, ends in …${sync.token.slice(-4)}. Leave empty to keep it.` : 'github_pat_…';
+  $$('[data-theme-set]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themeSet === prefs.theme)));
+  for (const id of ['#syncNowBtn', '#disconnectBtn', '#copyLinkBtn']) $(id).hidden = !sync.token;
+  renderSyncStatus();
+}
+
+const SYNC_UI = {
+  off: ['cloud-off', 'Sync off'],
+  syncing: ['refresh', 'Syncing…'],
+  ok: ['cloud-check', 'Synced'],
+  error: ['alert', 'Sync error'],
+  offline: ['cloud-off', 'Offline'],
+};
+function renderSyncStatus() {
+  const [ic, label] = SYNC_UI[syncState];
+  const short = syncState === 'ok' ? `Synced ${ago(sync.lastSyncAt)}` : label;
+  const detail = syncState === 'off' ? 'Sync is off. Set it up in Settings.'
+    : (syncState === 'error' || syncState === 'offline') && sync.lastError ? `${label}: ${sync.lastError}` : short;
+  for (const b of $$('[data-sync-btn]')) {
+    b.dataset.state = syncState;
+    b.innerHTML = icon(ic, syncState === 'syncing' ? 'spin' : '') + '<span class="sync-label"></span>';
+    b.lastChild.textContent = short;
+    b.title = detail;
+    b.setAttribute('aria-label', detail);
+  }
+  const line = $('#syncLine');
+  if (line) {
+    line.dataset.state = syncState;
+    line.innerHTML = icon(ic, syncState === 'syncing' ? 'spin' : '');
+    line.append(el('span', {}, !sync.token ? 'Off. Your data is only on this device.'
+      : syncState === 'ok' ? `On. Synced ${ago(sync.lastSyncAt)} with ${sync.repo}.` : detail));
+  }
+}
+
+function renderAll() {
+  renderTimer();
+  tick();
+  renderStreak();
+  renderRecent();
+  if (prefs.view === 'history') renderHistory();
+  if (prefs.view === 'settings') renderSettings();
+  renderSyncStatus();
+}
+
+function go(view) {
+  if (!VIEWS.includes(view)) view = 'timer';
+  prefs.view = view;
+  savePrefs();
+  document.body.dataset.view = view;
+  $$('.nav-btn, .tab-btn').forEach(b => b.setAttribute('aria-current', b.dataset.nav === view ? 'page' : 'false'));
+  if (view === 'history') renderHistory();
+  if (view === 'settings') renderSettings();
+  window.scrollTo(0, 0);
+}
+
+/* ---------- theme ---------- */
+const mqDark = matchMedia('(prefers-color-scheme: dark)');
+const effectiveTheme = () => (prefs.theme === 'auto' ? (mqDark.matches ? 'dark' : 'light') : prefs.theme);
+function applyTheme() {
+  const t = effectiveTheme();
+  document.documentElement.dataset.theme = t;
+  $('meta[name="theme-color"]').setAttribute('content', t === 'dark' ? '#0E0F11' : '#F3F1EC');
+  for (const b of $$('[data-theme-toggle]')) {
+    b.innerHTML = icon(t === 'dark' ? 'sun' : 'moon');
+    const l = t === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+    b.title = l;
+    b.setAttribute('aria-label', l);
+  }
+  $$('[data-theme-set]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themeSet === prefs.theme)));
+}
+function setTheme(t) { prefs.theme = t; savePrefs(); applyTheme(); }
+
+/* ---------- toast ---------- */
+let toastTimer = 0;
+function toast(msg, action) {
+  const t = $('#toast');
+  t.replaceChildren(el('span', {}, msg));
+  if (action) t.append(el('button', { type: 'button', class: 'toast-btn', onclick: () => { hideToast(); action.fn(); } }, action.label));
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, action ? 6000 : 3500);
+}
+function hideToast() { $('#toast').classList.remove('show'); }
+
+/* ---------- modals ---------- */
+const dlg = () => $('#dlg');
+function openModal({ title, body, actions }) {
+  const errEl = el('p', { class: 'modal-error', role: 'alert' });
+  const err = msg => { errEl.textContent = msg; return false; };
+  const form = el('form', { class: 'modal', novalidate: true });
+  const foot = el('div', { class: 'modal-foot' });
+  for (const a of actions) {
+    const b = el('button', { type: a.submit ? 'submit' : 'button', class: `btn ${a.kind || 'btn-ghost'}${a.left ? ' push-right' : ''}` }, a.label);
+    if (!a.submit) b.addEventListener('click', () => { if (!a.onClick || a.onClick(err, b) !== false) closeModal(); });
+    foot.append(b);
+  }
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    errEl.textContent = '';
+    const a = actions.find(x => x.submit);
+    if (a.onClick(err) !== false) closeModal();
+  });
+  form.append(
+    el('div', { class: 'modal-head' }, el('h2', {}, title), el('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Close', html: icon('x'), onclick: closeModal })),
+    el('div', { class: 'modal-body' }, body), errEl, foot);
+  dlg().replaceChildren(form);
+  dlg().showModal();
+}
+function closeModal() { if (dlg().open) dlg().close(); }
+const field = (label, input, hint) => el('label', { class: 'field' }, el('span', {}, label), input, hint ? el('small', {}, hint) : null);
+function dtField(label, ts) {
+  const input = el('input', { type: 'datetime-local', value: ts ? toLocalInput(ts) : '' });
+  const orig = input.value;
+  return { wrap: field(label, input), input, get: () => (input.value === orig && ts ? ts : fromLocalInput(input.value)) };
+}
+const goalInput = v => el('input', { type: 'number', min: 1, max: 168, step: 0.5, inputmode: 'decimal', value: +(+v).toFixed(2) });
+function checkRange(st, en) {
+  if (st == null) return 'Enter a start time.';
+  if (en == null) return 'Enter an end time.';
+  if (en <= st) return 'The end has to be after the start.';
+  if (en > Date.now() + MIN) return "The end can't be in the future.";
+  if (en - st > 14 * DAY) return 'That is longer than 14 days. Check the dates.';
+  return null;
+}
+function checkGoal(v) { return v >= 1 && v <= 168 ? null : 'The goal has to be between 1 and 168 hours.'; }
+
+function goalModal(current, onSave, title = 'Fasting goal') {
+  const input = goalInput(current);
+  const chips = el('div', { class: 'chips' });
+  for (const h of GOAL_PRESETS) {
+    chips.append(el('button', { type: 'button', class: 'chip', 'aria-pressed': String(h === current), onclick: e => {
+      input.value = h;
+      $$('.chip', chips).forEach(c => c.setAttribute('aria-pressed', String(c === e.currentTarget)));
+    } }, `${h}h`));
+  }
+  input.addEventListener('input', () => $$('.chip', chips).forEach(c => c.setAttribute('aria-pressed', String(c.textContent === `${input.value}h`))));
+  openModal({ title, body: [chips, field('Hours', input, 'Halves work too, like 16.5')], actions: [
+    { label: 'Cancel' },
+    { label: 'Save', kind: 'btn-primary', submit: true, onClick: err => {
+      const v = parseFloat(input.value), bad = checkGoal(v);
+      if (bad) return err(bad);
+      onSave(roundGoal(v));
+    } },
+  ] });
+}
+
+function startTimeModal({ title, initial, submitLabel, onSave }) {
+  const s = dtField('Started at', initial);
+  openModal({ title, body: [s.wrap], actions: [
+    { label: 'Cancel' },
+    { label: submitLabel, kind: 'btn-primary', submit: true, onClick: err => {
+      const st = s.get();
+      if (st == null) return err('Enter a start time.');
+      if (st > Date.now() + MIN) return err("The start can't be in the future.");
+      if (Date.now() - st > 14 * DAY) return err('That is more than 14 days ago. Check the date.');
+      onSave(st);
+    } },
+  ] });
+}
+
+function endModal() {
+  const f = activeFast();
+  if (!f) return;
+  const e = dtField('Ended at', Date.now());
+  const note = el('input', { type: 'text', maxlength: 200, placeholder: 'Optional', value: f.note });
+  const summary = el('div', { class: 'summary' });
+  const update = () => {
+    const en = e.get() ?? Date.now(), dur = en - f.start, met = dur >= f.goal * H;
+    summary.replaceChildren(
+      el('div', { class: 'summary-dur' }, fmtDur(dur)),
+      el('div', { class: `fi-goal${met ? ' met' : ''}`, html: met ? icon('check') : '' },
+        met ? `Goal of ${fmtHours(f.goal)} reached` : `${fmtDur(f.goal * H - dur)} short of the ${fmtHours(f.goal)} goal`));
+  };
+  e.input.addEventListener('input', update);
+  update();
+  openModal({ title: 'End fast', body: [summary, e.wrap, field('Note', note)], actions: [
+    { label: 'Keep going' },
+    { label: 'End fast', kind: 'btn-primary', submit: true, onClick: err => {
+      const en = e.get(), bad = checkRange(f.start, en);
+      if (bad) return err(bad);
+      patchFast(f.id, { end: en, note: note.value.trim() });
+      const dur = en - f.start;
+      toast(`Saved: ${fmtDur(dur)}${dur >= f.goal * H ? ', goal reached' : ''}`);
+    } },
+  ] });
+}
+
+function fastFormModal({ title, fast, submitLabel, onSave, onDelete }) {
+  const s = dtField('Start', fast.start), e = dtField('End', fast.end);
+  const g = goalInput(fast.goal);
+  const note = el('input', { type: 'text', maxlength: 200, placeholder: 'Optional', value: fast.note || '' });
+  const actions = [];
+  if (onDelete) actions.push({ label: 'Delete', kind: 'btn-danger', left: true, onClick: (err, b) => {
+    if (b.dataset.armed) { onDelete(); return; }
+    b.dataset.armed = '1';
+    b.textContent = 'Tap again to delete';
+    return false;
+  } });
+  actions.push({ label: 'Cancel' }, { label: submitLabel, kind: 'btn-primary', submit: true, onClick: err => {
+    const st = s.get(), en = e.get(), gv = parseFloat(g.value);
+    const bad = checkRange(st, en) || checkGoal(gv);
+    if (bad) return err(bad);
+    onSave({ start: st, end: en, goal: roundGoal(gv), note: note.value.trim() });
+  } });
+  openModal({ title, body: [el('div', { class: 'field-row' }, s.wrap, e.wrap), field('Goal (hours)', g), field('Note', note)], actions });
+}
+function editFastModal(f) {
+  fastFormModal({ title: 'Edit fast', fast: f, submitLabel: 'Save',
+    onSave: patch => { patchFast(f.id, patch); toast('Fast updated'); },
+    onDelete: () => deleteFast(f.id) });
+}
+function addPastModal() {
+  const end = Math.floor(Date.now() / MIN) * MIN, goal = data.settings.defaultGoal;
+  fastFormModal({ title: 'Add a past fast', fast: { start: end - goal * H, end, goal, note: '' }, submitLabel: 'Add',
+    onSave: v => { commit(() => data.fasts.push({ id: uid(), ...v, updatedAt: Date.now() })); toast(`Added: ${fmtDur(v.end - v.start)}`); } });
+}
+
+/* ---------- GitHub sync ----------
+   One JSON file in a repo. Read it, merge it with local data (per-fast last write wins),
+   write it back if it changed. The sha makes GitHub refuse a write when the file changed
+   in between; we then read and merge again. */
+class SyncError extends Error { constructor(msg, kind = 'error') { super(msg); this.kind = kind; } }
+const syncReady = () => !!(sync.token && sync.repo && sync.path);
+const encPath = p => p.split('/').map(encodeURIComponent).join('/');
+const deviceName = () => (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? 'phone' : 'computer');
+function b64encode(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+function b64decode(b64) {
+  const bin = atob(b64.replace(/\s/g, ''));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+async function gh(method, path, body) {
+  try {
+    return await fetch(sync.apiBase + path, {
+      method,
+      cache: 'no-store',
+      headers: { Authorization: `Bearer ${sync.token}`, Accept: 'application/vnd.github+json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new SyncError(navigator.onLine ? "Couldn't reach GitHub. Will retry." : 'No connection. Will sync when back online.', 'offline');
+  }
+}
+async function explain(res) {
+  let msg = '';
+  try { msg = (await res.json()).message || ''; } catch { /* no body */ }
+  if (res.status === 401) return new SyncError('GitHub rejected the token. It may have expired: make a new one.');
+  if (res.status === 403) {
+    if (res.headers.get('x-ratelimit-remaining') === '0') return new SyncError('GitHub rate limit reached. Try again later.');
+    return new SyncError('The token is missing a permission. It needs Contents: Read and write on this repository.');
+  }
+  if (res.status === 404) return new SyncError('Repository not found, or the token has no access to it.');
+  return new SyncError(`GitHub error ${res.status}${msg ? `: ${msg}` : ''}`);
+}
+async function ghRead() {
+  const res = await gh('GET', `/repos/${sync.repo}/contents/${encPath(sync.path)}?t=${Date.now()}`);
+  if (res.status === 404) {
+    const repo = await gh('GET', `/repos/${sync.repo}`);
+    if (!repo.ok) throw await explain(repo);
+    return null; // repo is there, file not created yet
+  }
+  if (!res.ok) throw await explain(res);
+  const j = await res.json();
+  let remote = null;
+  try { remote = sanitizeData(JSON.parse(b64decode(j.content || ''))); } catch { /* invalid */ }
+  if (!remote) throw new SyncError(`${sync.path} in the repository isn't valid Fasting data, so it was left untouched.`);
+  return { sha: j.sha, data: remote };
+}
+async function ghWrite(d, sha) {
+  const content = b64encode(JSON.stringify(normalize(d), null, 2) + '\n');
+  const res = await gh('PUT', `/repos/${sync.repo}/contents/${encPath(sync.path)}`, { message: `Update from ${deviceName()}`, content, ...(sha ? { sha } : {}) });
+  if (res.ok) return true;
+  if (res.status === 409) return false; // file changed since we read it
+  if (res.status === 422) {
+    const copy = res.clone();
+    let msg = '';
+    try { msg = (await copy.json()).message || ''; } catch { /* no body */ }
+    if (/sha/i.test(msg)) return false;
+  }
+  throw await explain(res);
+}
+
+let syncBusy = false, syncQueued = false, syncTimer = 0;
+function setSyncState(s) { syncState = s; renderSyncStatus(); }
+function scheduleSync(delay = 1500) {
+  if (!syncReady()) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => syncNow(), delay);
+}
+async function syncNow({ manual = false } = {}) {
+  if (!syncReady()) { setSyncState('off'); if (manual) go('settings'); return false; }
+  if (syncBusy) { syncQueued = true; return false; }
+  syncBusy = true;
+  setSyncState('syncing');
+  try {
+    let done = false;
+    for (let attempt = 0; attempt < 5 && !done; attempt++) {
+      if (attempt) await sleep(700 * attempt);
+      const remote = await ghRead();
+      const merged = remote ? mergeData(data, remote.data) : normalize(data);
+      if (canon(merged) !== canon(data)) { data = merged; saveData(); renderAll(); }
+      if (remote && canon(merged) === canon(remote.data)) { done = true; break; }
+      done = await ghWrite(merged, remote && remote.sha);
+    }
+    if (!done) throw new SyncError('The file kept changing during sync. Try again.');
+    sync.lastSyncAt = Date.now();
+    sync.lastError = '';
+    saveSync();
+    setSyncState('ok');
+    return true;
+  } catch (e) {
+    sync.lastError = e.message || String(e);
+    saveSync();
+    setSyncState(e.kind === 'offline' ? 'offline' : 'error');
+    if (manual) toast(sync.lastError);
+    return false;
+  } finally {
+    syncBusy = false;
+    if (syncQueued) { syncQueued = false; scheduleSync(300); }
+  }
+}
+
+function setupLink() {
+  return `${location.origin}${location.pathname}#setup=${encodeURIComponent(b64encode(JSON.stringify({ r: sync.repo, p: sync.path, t: sync.token })))}`;
+}
+function handleSetupLink() {
+  const m = location.hash.match(/^#setup=(.+)$/);
+  if (!m) return false;
+  history.replaceState(null, '', location.pathname + location.search);
+  try {
+    const o = JSON.parse(b64decode(decodeURIComponent(m[1])));
+    if (!o.t || !o.r) throw new Error('incomplete');
+    Object.assign(sync, { repo: o.r, path: o.p || DEFAULT_PATH, token: o.t, lastError: '' });
+    saveSync();
+    setTimeout(() => toast('Sync is set up on this device'), 400);
+    return true;
+  } catch {
+    setTimeout(() => toast("That setup link didn't work"), 400);
+    return false;
+  }
+}
+function setupLinkModal() {
+  const input = el('input', { type: 'text', readonly: true, value: setupLink(), class: 'mono' });
+  openModal({ title: 'Set up another device', body: [
+    el('p', { class: 'modal-text' }, 'Open this link on your other device, in the browser you install the app from. It turns sync on there without typing the token.'),
+    el('p', { class: 'modal-text warn' }, 'The link contains your token. Only send it to yourself.'),
+    field('Setup link', input),
+  ], actions: [
+    { label: 'Close' },
+    { label: 'Copy link', kind: 'btn-primary', submit: true, onClick: () => {
+      input.select();
+      (navigator.clipboard ? navigator.clipboard.writeText(input.value) : Promise.reject())
+        .then(() => toast('Setup link copied'))
+        .catch(() => { document.execCommand('copy'); toast('Setup link copied'); });
+    } },
+  ] });
+}
+
+/* ---------- backup file ---------- */
+function exportBackup() {
+  const blob = new Blob([JSON.stringify(normalize(data), null, 2) + '\n'], { type: 'application/json' });
+  const a = el('a', { href: URL.createObjectURL(blob), download: `fasting-backup-${dayKey(Date.now())}.json` });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+async function importBackup(file) {
+  try {
+    const incoming = sanitizeData(JSON.parse(await file.text()));
+    if (!incoming) throw new Error('invalid');
+    const before = liveFasts().length;
+    commit(() => { data = mergeData(data, incoming); });
+    const added = liveFasts().length - before;
+    toast(added ? `Imported ${added} ${added === 1 ? 'fast' : 'fasts'}` : 'Nothing new in that file');
+  } catch {
+    toast("That file isn't a Fasting backup");
+  }
+}
+
+/* ---------- wiring ---------- */
+function bind() {
+  $$('[data-nav]').forEach(b => b.addEventListener('click', () => go(b.dataset.nav)));
+  const setDisplay = d => { prefs.display = d; savePrefs(); renderTimer(); tick(); };
+  $$('[data-display]').forEach(b => b.addEventListener('click', () => setDisplay(b.dataset.display)));
+  $('#ringCenter').addEventListener('click', () => setDisplay(prefs.display === 'elapsed' ? 'remaining' : 'elapsed'));
+  $('#startBtn').addEventListener('click', () => startFast());
+  $('#startEarlierBtn').addEventListener('click', () => startTimeModal({
+    title: 'When did you start?', initial: Math.floor((Date.now() - H) / MIN) * MIN, submitLabel: 'Start fast', onSave: st => startFast(st) }));
+  $('#editStartBtn').addEventListener('click', () => {
+    const f = activeFast();
+    if (f) startTimeModal({ title: 'Edit start time', initial: f.start, submitLabel: 'Save', onSave: st => patchFast(f.id, { start: st }) });
+  });
+  $('#editGoalBtn').addEventListener('click', () => {
+    const f = activeFast();
+    if (f) goalModal(f.goal, v => patchFast(f.id, { goal: v }), 'Goal for this fast');
+  });
+  $('#endBtn').addEventListener('click', endModal);
+  $('#addPastBtn').addEventListener('click', addPastModal);
+
+  $$('[data-theme-toggle]').forEach(b => b.addEventListener('click', () => setTheme(effectiveTheme() === 'dark' ? 'light' : 'dark')));
+  $$('[data-theme-set]').forEach(b => b.addEventListener('click', () => setTheme(b.dataset.themeSet)));
+  mqDark.addEventListener('change', () => { if (prefs.theme === 'auto') applyTheme(); });
+
+  $$('[data-sync-btn]').forEach(b => b.addEventListener('click', () => (syncReady() ? syncNow({ manual: true }) : go('settings'))));
+
+  const hoursSetting = (sel, key) => $(sel).addEventListener('change', e => {
+    const v = parseFloat(e.target.value);
+    if (checkGoal(v)) { toast('Enter a number of hours between 1 and 168'); renderSettings(); return; }
+    setSettings({ [key]: roundGoal(v) });
+    toast('Saved');
+  });
+  hoursSetting('#defaultGoalInput', 'defaultGoal');
+  hoursSetting('#streakInput', 'streakHours');
+
+  $('#syncForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const repo = $('#repoInput').value.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/\/+$/, '');
+    const path = $('#pathInput').value.trim().replace(/^\/+/, '') || DEFAULT_PATH;
+    const token = $('#tokenInput').value.trim();
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return toast('The repository should look like owner/name');
+    if (!token && !sync.token) return toast('Paste your access token first');
+    Object.assign(sync, { repo, path, lastError: '' }, token ? { token } : {});
+    saveSync();
+    $('#tokenInput').value = '';
+    renderSettings();
+    if (await syncNow({ manual: true })) toast('Sync is on');
+  });
+  $('#syncNowBtn').addEventListener('click', () => syncNow({ manual: true }));
+  $('#disconnectBtn').addEventListener('click', () => {
+    sync.token = '';
+    sync.lastError = '';
+    saveSync();
+    setSyncState('off');
+    renderSettings();
+    toast('Sync is off on this device. Your data stays here and in the repo.');
+  });
+  $('#copyLinkBtn').addEventListener('click', setupLinkModal);
+  $('#exportBtn').addEventListener('click', exportBackup);
+  $('#importInput').addEventListener('change', e => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (file) importBackup(file);
+  });
+
+  dlg().addEventListener('click', e => { if (e.target === dlg()) closeModal(); });
+  document.addEventListener('pointerdown', e => { const box = $('#chart'); if (box._hide && !box.contains(e.target)) box._hide(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') { renderAll(); scheduleSync(200); }
+  });
+  window.addEventListener('online', () => scheduleSync(200));
+  window.addEventListener('hashchange', () => { // setup link opened while the app is already open
+    if (handleSetupLink()) { setSyncState('ok'); renderAll(); syncNow(); }
+  });
+  window.addEventListener('storage', e => {
+    if (e.key === DATA_KEY) { data = sanitizeData(loadJSON(DATA_KEY)) || data; renderAll(); }
+    if (e.key === SYNC_KEY) { sync = Object.assign(sync, loadJSON(SYNC_KEY)); renderSyncStatus(); }
+  });
+  let resizeRaf = 0;
+  new ResizeObserver(() => {
+    cancelAnimationFrame(resizeRaf);
+    resizeRaf = requestAnimationFrame(() => { if (prefs.view === 'history') renderChart(); });
+  }).observe($('#chart'));
+  setInterval(() => { if (document.visibilityState === 'visible') scheduleSync(0); }, 3 * 60e3);
+}
+
+function startClock() {
+  let n = 0;
+  const loop = () => {
+    tick();
+    if (++n % 30 === 0) { renderSyncStatus(); renderStreak(); }
+    setTimeout(loop, 1005 - (Date.now() % 1000));
+  };
+  loop();
+}
+
+function init() {
+  $$('i[data-i]').forEach(i => { i.insertAdjacentHTML('afterend', icon(i.dataset.i)); i.remove(); });
+  handleSetupLink();
+  syncState = syncReady() ? (sync.lastError ? 'error' : 'ok') : 'off';
+  applyTheme();
+  bind();
+  $('#syncHelp').open = !sync.token;
+  go(prefs.view);
+  renderAll();
+  startClock();
+  if (syncReady()) syncNow();
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('./sw.js').catch(() => { /* offline support is optional */ });
+  }
+}
+
+// Small hook for automated tests; changes nothing on its own.
+window.__fasting = { syncNow, getData: () => data, getSync: () => sync };
+
+init();
+})();

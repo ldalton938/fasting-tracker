@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F3F1EC">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="Personal fasting timer with history and streaks.">
+<title>Fasting</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+<script>
+  // Apply the saved theme before first paint, so dark mode doesn't flash white.
+  (function () {
+    try {
+      var p = JSON.parse(localStorage.getItem('ft.prefs.v1') || '{}'), t = p.theme || 'auto';
+      if (t === 'auto') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.dataset.theme = t;
+      document.querySelector('meta[name="theme-color"]').setAttribute('content', t === 'dark' ? '#0E0F11' : '#F3F1EC');
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body data-view="timer">
+<div class="app">
+
+  <aside class="sidebar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="11" fill="none" stroke="var(--track)" stroke-width="5"/><path d="M16 5a11 11 0 1 1-11 11" fill="none" stroke="var(--accent)" stroke-width="5" stroke-linecap="round"/></svg>
+      Fasting
+    </div>
+    <nav class="side-nav" aria-label="Main">
+      <button class="nav-btn" type="button" data-nav="timer"><i data-i="timer"></i><span>Timer</span></button>
+      <button class="nav-btn" type="button" data-nav="history"><i data-i="history"></i><span>History</span></button>
+      <button class="nav-btn" type="button" data-nav="settings"><i data-i="settings"></i><span>Settings</span></button>
+    </nav>
+    <div class="side-foot">
+      <button class="sync-btn" type="button" data-sync-btn></button>
+      <button class="icon-btn" type="button" data-theme-toggle></button>
+    </div>
+  </aside>
+
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="11" fill="none" stroke="var(--track)" stroke-width="5"/><path d="M16 5a11 11 0 1 1-11 11" fill="none" stroke="var(--accent)" stroke-width="5" stroke-linecap="round"/></svg>
+      Fasting
+    </div>
+    <button class="sync-btn" type="button" data-sync-btn></button>
+    <button class="icon-btn" type="button" data-theme-toggle></button>
+  </header>
+
+  <main class="main">
+
+    <!-- TIMER -->
+    <section class="view" id="view-timer" aria-labelledby="h-timer">
+      <h1 class="view-title desktop-only" id="h-timer">Timer</h1>
+      <div class="timer-grid">
+        <div class="card timer-card" id="timerCard">
+          <div class="ring-wrap">
+            <svg class="ring" viewBox="0 0 240 240" aria-hidden="true">
+              <circle class="ring-track" cx="120" cy="120" r="104"/>
+              <circle class="ring-fill" id="ringFill" cx="120" cy="120" r="104"/>
+            </svg>
+            <button class="ring-center" id="ringCenter" type="button" aria-live="off" title="Tap to switch between elapsed and remaining">
+              <span class="ring-label" id="ringLabel">Ready</span>
+              <span class="ring-time" id="ringTime">00:00:00</span>
+              <span class="ring-sub" id="ringSub"></span>
+            </button>
+          </div>
+
+          <div class="seg" role="group" aria-label="Show time">
+            <button type="button" data-display="elapsed">Elapsed</button>
+            <button type="button" data-display="remaining">Remaining</button>
+          </div>
+
+          <div class="panel idle-only">
+            <div class="panel-label">Goal</div>
+            <div class="chips" id="goalChips"></div>
+            <button class="btn btn-primary btn-block" type="button" id="startBtn"><i data-i="play"></i>Start fast</button>
+            <button class="btn-link" type="button" id="startEarlierBtn">Started earlier? Set the start time</button>
+          </div>
+
+          <div class="panel active-only">
+            <dl class="rows">
+              <div class="row"><dt>Started</dt><dd><button class="row-btn" type="button" id="editStartBtn" aria-label="Edit start time"><span id="startedAt"></span><i data-i="pencil"></i></button></dd></div>
+              <div class="row"><dt>Goal</dt><dd><button class="row-btn" type="button" id="editGoalBtn" aria-label="Change goal"><span id="goalVal"></span><i data-i="pencil"></i></button></dd></div>
+              <div class="row"><dt id="goalAtLabel">Goal at</dt><dd class="row-val" id="goalAt"></dd></div>
+            </dl>
+            <button class="btn btn-primary btn-block" type="button" id="endBtn"><i data-i="stop"></i>End fast</button>
+          </div>
+        </div>
+
+        <div class="side-col">
+          <div class="card streak-card">
+            <div class="streak-top">
+              <div class="streak-icon"><i data-i="flame"></i></div>
+              <div>
+                <div class="streak-num"><span id="streakNum">0</span> <span class="unit" id="streakUnit">days</span></div>
+                <div class="muted small" id="streakSub"></div>
+              </div>
+            </div>
+            <div class="week" id="weekDots"></div>
+            <p class="muted small streak-foot" id="streakFoot"></p>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Recent fasts</h2>
+              <button class="btn-link" type="button" data-nav="history">All history</button>
+            </div>
+            <div class="fast-list" id="recentList"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- HISTORY -->
+    <section class="view" id="view-history" aria-labelledby="h-history">
+      <div class="view-head">
+        <h1 class="view-title" id="h-history">History</h1>
+        <button class="btn btn-ghost btn-sm" type="button" id="addPastBtn"><i data-i="plus"></i>Add past fast</button>
+      </div>
+      <div class="tiles" id="tiles"></div>
+      <div class="card chart-card">
+        <div class="card-head">
+          <h2>Last 14 days</h2>
+          <span class="muted small">Longest fast that ended each day</span>
+        </div>
+        <div class="chart-box" id="chart"></div>
+      </div>
+      <div class="card list-card" id="historyList"></div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section class="view" id="view-settings" aria-labelledby="h-settings">
+      <h1 class="view-title" id="h-settings">Settings</h1>
+      <div class="settings-grid">
+
+        <div class="card">
+          <h2>Appearance</h2>
+          <div class="setting">
+            <div><div class="setting-name">Theme</div><div class="setting-desc">Auto follows your phone or computer.</div></div>
+            <div class="seg seg-sm" role="group" aria-label="Theme">
+              <button type="button" data-theme-set="auto">Auto</button>
+              <button type="button" data-theme-set="light">Light</button>
+              <button type="button" data-theme-set="dark">Dark</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Fasting</h2>
+          <label class="setting">
+            <div><div class="setting-name">Default goal</div><div class="setting-desc">The goal a new fast starts with.</div></div>
+            <span class="num-input"><input type="number" id="defaultGoalInput" min="1" max="168" step="0.5" inputmode="decimal"><span>h</span></span>
+          </label>
+          <label class="setting">
+            <div><div class="setting-name">Streak threshold</div><div class="setting-desc">A day counts toward your streak when a fast reaches this many hours that day.</div></div>
+            <span class="num-input"><input type="number" id="streakInput" min="1" max="168" step="0.5" inputmode="decimal"><span>h</span></span>
+          </label>
+        </div>
+
+        <div class="card">
+          <h2>Sync with GitHub</h2>
+          <p class="sync-line" id="syncLine"></p>
+          <form id="syncForm" autocomplete="off">
+            <label class="field"><span>Repository</span><input id="repoInput" type="text" placeholder="owner/repo" spellcheck="false" autocapitalize="off"></label>
+            <label class="field"><span>File in the repository</span><input id="pathInput" type="text" placeholder="fasting-data.json" spellcheck="false" autocapitalize="off"></label>
+            <label class="field"><span>Access token</span><input id="tokenInput" type="password" placeholder="github_pat_…" spellcheck="false" autocapitalize="off"></label>
+            <div class="btn-row">
+              <button class="btn btn-primary" type="submit">Save and sync</button>
+              <button class="btn btn-ghost" type="button" id="syncNowBtn">Sync now</button>
+              <button class="btn btn-ghost" type="button" id="copyLinkBtn"><i data-i="link"></i>Set up another device</button>
+              <button class="btn btn-ghost btn-quiet" type="button" id="disconnectBtn">Turn off on this device</button>
+            </div>
+          </form>
+          <details class="help" id="syncHelp">
+            <summary>How to set it up (once, about 2 minutes)</summary>
+            <ol>
+              <li>Have a <strong>private</strong> repository for the data, for example <code>fasting-data</code>.</li>
+              <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → Settings → Fine-grained tokens → Generate new token</a>.</li>
+              <li>Name it <code>Fasting app</code>. Pick an expiration: “No expiration” or a year.</li>
+              <li>Under <em>Repository access</em> choose <em>Only select repositories</em> and pick your data repository.</li>
+              <li>Under <em>Permissions → Repository permissions</em>, set <em>Contents</em> to <strong>Read and write</strong>. Leave everything else as it is.</li>
+              <li>Generate the token, paste it above and tap <em>Save and sync</em>.</li>
+              <li>On your other device, use <em>Set up another device</em>, or paste the same token there.</li>
+            </ol>
+            <p>The token can only touch that one repository. It is stored in this browser only, never in the synced file.</p>
+          </details>
+        </div>
+
+        <div class="card">
+          <h2>Backup file</h2>
+          <p class="muted small">Everything is saved on this device, and in your GitHub repository when sync is on. You can also keep a copy as a file. Importing merges the file with what is here.</p>
+          <div class="btn-row">
+            <button class="btn btn-ghost" type="button" id="exportBtn"><i data-i="download"></i>Download backup</button>
+            <label class="btn btn-ghost"><i data-i="upload"></i>Import backup<input type="file" id="importInput" accept="application/json,.json" hidden></label>
+          </div>
+        </div>
+      </div>
+      <p class="muted small app-foot">Fasting · v1 · your data stays on your devices and in your own repository.</p>
+    </section>
+  </main>
+
+  <nav class="tabbar" aria-label="Main">
+    <button class="tab-btn" type="button" data-nav="timer"><i data-i="timer"></i><span>Timer</span></button>
+    <button class="tab-btn" type="button" data-nav="history"><i data-i="history"></i><span>History</span></button>
+    <button class="tab-btn" type="button" data-nav="settings"><i data-i="settings"></i><span>Settings</span></button>
+  </nav>
+</div>
+
+<dialog id="dlg" aria-modal="true"></dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>
