@@ -12,7 +12,8 @@ const SUBS_PATH = 'push-subscriptions.json';
 // Public half of the key the alert job signs notifications with (the private half is a repo secret).
 const VAPID_PUBLIC = 'BPch2AUs2kXtXiOvPwcf6M4md49a9e9ZiMIj1GI1wf3-R8qWw5Kp7t1sFiXVfWb-GNMB9pF75U0nZib1QzQ773U';
 const RING_C = 2 * Math.PI * 104;
-const VIEWS = ['dashboard', 'timer', 'history', 'settings', 'calories'];
+const VIEWS = ['dashboard', 'timer', 'settings', 'history', 'calories', 'steps', 'weight'];
+const DETAIL_VIEWS = ['history', 'calories', 'steps', 'weight']; // opened from the Dashboard cards, not in the menu
 const HEALTH_KEY = 'ft.health.v1', HEALTH_PATH = 'health.json';
 const APK_URL = 'https://github.com/moviemakerjapann-bit/fasting-tracker/releases/latest/download/fasting-health-sync.apk';
 const COMPANION_PKG = 'app.fasting.healthsync';
@@ -136,9 +137,11 @@ function mergeData(a, b) {
 }
 
 let data = sanitizeData(loadJSON(DATA_KEY)) || emptyData();
-let prefs = Object.assign({ theme: 'auto', display: 'elapsed', view: 'dashboard', deviceId: '', dashRange: 7, calPeriod: 'week' }, loadJSON(PREFS_KEY));
-if (prefs.view === 'calories') prefs.view = 'dashboard'; // the detail screen is opened from the Dashboard
-let calAnchor = Date.now();
+let prefs = Object.assign({ theme: 'auto', display: 'elapsed', view: 'dashboard', deviceId: '', dashRange: 7 }, loadJSON(PREFS_KEY));
+prefs.periods = Object.assign({ calories: 'day', steps: 'week', weight: 'month' }, prefs.periods);
+if (DETAIL_VIEWS.includes(prefs.view)) prefs.view = 'dashboard'; // detail screens open from the Dashboard
+const anchors = { calories: Date.now(), steps: Date.now(), weight: Date.now() };
+let detailFrom = 'dashboard';
 let sync = Object.assign({ apiBase: 'https://api.github.com', repo: DEFAULT_REPO, path: DEFAULT_PATH, token: '', lastSyncAt: 0, lastError: '' }, loadJSON(SYNC_KEY));
 let syncState = 'off';
 
@@ -469,7 +472,8 @@ function drawBars(box, o) {
   const vals = o.rows.map(o.get);
   const maxV = Math.max(o.ref ? o.ref.v : 0, ...vals.map(v => v || 0), 1);
   const step = (o.step || niceStep)(maxV), top = Math.max(step, Math.ceil(maxV / step) * step);
-  const padL = 40, padR = 4, padT = 22, padB = n > 14 ? 24 : 40;
+  const labels = o.labels || dayLabels, when = o.when || (r => dfDay.format(r.d));
+  const padL = 40, padR = 4, padT = 22, padB = labelLines(o.rows, labels) > 1 ? 40 : 24;
   const pw = W - padL - padR, ph = Ht - padT - padB, band = pw / n;
   const bw = Math.max(3, Math.min(24, band - (band > 14 ? 6 : 2)));
   const y = v => padT + ph * (1 - v / top);
@@ -479,15 +483,9 @@ function drawBars(box, o) {
     svg += `<text class="c-axis" x="${padL - 8}" y="${y(t)}" dy="0.32em" text-anchor="end">${o.axis(t, top)}</text>`;
   }
   o.rows.forEach((r, i) => {
-    const v = vals[i], x = padL + band * i + (band - bw) / 2, cx = padL + band * i + band / 2, isToday = i === n - 1;
+    const v = vals[i], x = padL + band * i + (band - bw) / 2, cx = padL + band * i + band / 2;
     if (v > 0) svg += `<path class="c-bar ${o.cls}${o.live && o.live(r) ? ' live' : ''}" data-i="${i}" d="${barPath(x, y(0), bw, y(0) - y(v), Math.min(4, bw / 2))}"/>`;
-    const cl = `c-axis${isToday ? ' today' : ''}`;
-    if (n <= 14) {
-      svg += `<text class="${cl}" x="${cx}" y="${Ht - padB + 17}" text-anchor="middle">${dfWdNarrow.format(r.d)}</text>`;
-      svg += `<text class="${cl}" x="${cx}" y="${Ht - padB + 32}" text-anchor="middle">${new Date(r.d).getDate()}</text>`;
-    } else if ((n - 1 - i) % 5 === 0) {
-      svg += `<text class="${cl}" x="${cx}" y="${Ht - padB + 17}" text-anchor="middle">${new Date(r.d).getDate()}</text>`;
-    }
+    svg += axisLabels(labels(r, i, n), cx, Ht - padB, isNow(r));
   });
   if (o.ref && o.ref.v > 0) {
     svg += `<line class="c-ref" x1="${padL}" x2="${W - padR}" y1="${y(o.ref.v)}" y2="${y(o.ref.v)}"/>`;
@@ -495,7 +493,7 @@ function drawBars(box, o) {
   }
   o.rows.forEach((r, i) => {
     const v = vals[i];
-    svg += `<rect class="c-hit" data-i="${i}" x="${padL + band * i}" y="${padT}" width="${band}" height="${ph + padB}" tabindex="0" role="img" aria-label="${dfDay.format(r.d)}: ${v ? o.fmt(v) : o.empty}"/>`;
+    svg += `<rect class="c-hit" data-i="${i}" x="${padL + band * i}" y="${padT}" width="${band}" height="${ph + padB}" tabindex="0" role="img" aria-label="${when(r)}: ${v ? o.fmt(v) : o.empty}"/>`;
   });
   svg += '</svg><div class="tip" aria-hidden="true"></div>';
   box.innerHTML = svg;
@@ -503,7 +501,7 @@ function drawBars(box, o) {
   const tip = $('.tip', box);
   const show = i => {
     const r = o.rows[i], v = vals[i], note = o.note ? o.note(r, v) : '';
-    tip.replaceChildren(el('strong', {}, v ? o.fmt(v) : o.empty), el('span', {}, dfDay.format(r.d)), note ? el('span', {}, note) : '');
+    tip.replaceChildren(el('strong', {}, v ? o.fmt(v) : o.empty), el('span', {}, when(r)), note ? el('span', {}, note) : '');
     tip.style.left = clamp(padL + band * i + band / 2, 70, W - 70) + 'px';
     tip.style.top = (v ? y(v) : y(0)) - 10 + 'px';
     tip.classList.add('show');
@@ -519,6 +517,18 @@ function drawBars(box, o) {
   });
   box.onpointerleave = e => { if (e.pointerType !== 'touch') hide(); };
   box._hide = hide;
+}
+
+/** Default x labels for daily rows: weekday + date up to 14 days, else every 5th date. */
+function dayLabels(r, i, n) {
+  if (n <= 14) return [dfWdNarrow.format(r.d), String(new Date(r.d).getDate())];
+  return (n - 1 - i) % 5 === 0 ? [String(new Date(r.d).getDate())] : null;
+}
+const labelLines = (rows, labels) => Math.max(1, ...rows.map((r, i) => (labels(r, i, rows.length) || []).length));
+const isNow = r => (r.current != null ? r.current : r.k === dayKey(Date.now()));
+function axisLabels(lines, cx, base, now) {
+  if (!lines) return '';
+  return lines.map((t, j) => `<text class="c-axis${now ? ' today' : ''}" x="${cx}" y="${base + 17 + j * 15}" text-anchor="middle">${t}</text>`).join('');
 }
 
 function fastChart(box, rows) {
@@ -541,34 +551,17 @@ function latestWeight() {
 function renderDashboard() {
   const n = prefs.dashRange === 30 ? 30 : 7, st = data.settings, rows = dayRows(n), today = rows[n - 1];
   $$('[data-range]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.range === n)));
-  const avg = get => { const v = rows.map(get).filter(x => x != null && x > 0); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
-  const s = streakInfo(), f = activeFast();
-  const tile = (ic, cls, label, value, unit, lines, onclick) => el(onclick ? 'button' : 'div', { class: `tile dash-tile${onclick ? ' tile-link' : ''}`, type: onclick ? 'button' : null, onclick },
-    el('div', { class: 'tile-top' }, el('span', { class: `tile-icon ${cls}`, html: icon(ic) }), el('span', { class: 'tile-label' }, label),
-      onclick ? el('span', { class: 'tile-go', html: icon('chevron-right') }) : null),
-    el('div', { class: 'tile-value' }, String(value), unit ? el('span', { class: 'tile-unit' }, unit) : null),
-    lines.filter(Boolean).map(t => el('div', { class: 'tile-sub' }, t)));
-  const aFast = avg(r => r.fast), aSteps = avg(r => r.steps), aKcal = avg(r => r.kcal);
+  const f = activeFast(), lw = latestWeight();
+  const tile = (ic, cls, value, unit, aria, view) => el('button', { class: 'tile dash-tile', type: 'button', 'aria-label': aria, onclick: () => openDetail(view) },
+    el('span', { class: `tile-icon ${cls}`, html: icon(ic) }),
+    el('div', { class: 'tile-value' }, String(value), unit ? el('span', { class: 'tile-unit' }, unit) : null));
   const fastNow = f ? fmtDur(Date.now() - f.start) : today.fast ? fmtDur(today.fast * H) : '–';
-  const todayMacros = macroSplit(today.p, today.c, today.f);
-  const lw = latestWeight();
-  const wRange = rows.filter(r => r.weight != null);
-  const wDelta = wRange.length >= 2 ? wRange[wRange.length - 1].weight - wRange[0].weight : null;
+  const steps = today.steps != null ? nf.format(today.steps) : '–', kcal = today.kcal != null ? nf.format(today.kcal) : '–';
   $('#dashTiles').replaceChildren(
-    tile('timer', 'fast', f ? 'Fasting now' : 'Fasting today', fastNow, '', [
-      f ? `In progress, goal ${fmtHours(f.goal)}` : today.fast ? 'Ended today' : 'No fast ended today',
-      aFast ? `${n}-day average ${fmtDur(aFast * H)}` : null,
-      `Streak ${s.cur} ${s.cur === 1 ? 'day' : 'days'}`]),
-    tile('footprints', 'steps', 'Steps today', today.steps != null ? nf.format(today.steps) : '–', '', [
-      st.stepsGoal ? (today.steps != null ? `${Math.floor((today.steps / st.stepsGoal) * 100)}% of ${nf.format(st.stepsGoal)}` : `Goal ${nf.format(st.stepsGoal)}`) : null,
-      aSteps ? `${n}-day average ${nf.format(Math.round(aSteps))}` : null]),
-    tile('utensils', 'food', 'Calories eaten today', today.kcal != null ? nf.format(today.kcal) : '–', today.kcal != null ? 'kcal' : '', [
-      todayMacros ? `Protein ${todayMacros.pct[0]}%, carbs ${todayMacros.pct[1]}%, fat ${todayMacros.pct[2]}%` : null,
-      st.kcalTarget && today.kcal != null ? `${Math.floor((today.kcal / st.kcalTarget) * 100)}% of ${nf.format(st.kcalTarget)} target` : null,
-      aKcal ? `${n}-day average ${nf.format(Math.round(aKcal))} kcal` : null], () => openCalories('day')),
-    tile('scale', 'weight', 'Weight', lw ? lw.kg.toFixed(1) : '–', lw ? 'kg' : '', [
-      lw ? (lw.k === today.k ? 'Weighed today' : `Last weighed ${dfDay.format(keyToTs(lw.k))}`) : 'No weigh-ins yet',
-      wDelta != null ? `${signed(wDelta, 'kg')} over ${n} days` : null]),
+    tile('timer', 'fast', fastNow, '', `Fasting: ${fastNow}. Open fasting history`, 'history'),
+    tile('footprints', 'steps', steps, '', `Steps today: ${steps}. Open steps`, 'steps'),
+    tile('utensils', 'food', kcal, today.kcal != null ? 'kcal' : '', `Calories eaten today: ${kcal}. Open calories and macros`, 'calories'),
+    tile('scale', 'weight', lw ? lw.kg.toFixed(1) : '–', lw ? 'kg' : '', `Weight: ${lw ? fmtKg(lw.kg) : 'none yet'}. Open weight`, 'weight'),
   );
   const src = $('#dashSource');
   src.textContent = health
@@ -607,7 +600,8 @@ function drawLine(box, o) {
   const minV = Math.min(...pts.map(p => p[1])), maxV = Math.max(...pts.map(p => p[1]));
   const span = Math.max(1, (maxV - minV) * 1.3), step = niceStep(span) || 0.5;
   const lo = Math.floor((minV - span * 0.12) / step) * step, hi = Math.ceil((maxV + span * 0.12) / step) * step;
-  const padL = 40, padR = 8, padT = 16, padB = n > 14 ? 24 : 40, pw = W - padL - padR, ph = Ht - padT - padB, band = pw / n;
+  const labels = o.labels || dayLabels, when = o.when || (r => dfDay.format(r.d));
+  const padL = 40, padR = 8, padT = 16, padB = labelLines(o.rows, labels) > 1 ? 40 : 24, pw = W - padL - padR, ph = Ht - padT - padB, band = pw / n;
   const x = i => padL + band * i + band / 2, y = v => padT + ph * (1 - (v - lo) / (hi - lo));
   const dec = step < 1 ? 1 : 0;
   let svg = `<svg viewBox="0 0 ${W} ${Ht}" width="${W}" height="${Ht}" role="img" aria-label="${o.title}">`;
@@ -615,21 +609,13 @@ function drawLine(box, o) {
     svg += `<line class="c-grid" x1="${padL}" x2="${W - padR}" y1="${y(t)}" y2="${y(t)}"/>`;
     svg += `<text class="c-axis" x="${padL - 8}" y="${y(t)}" dy="0.32em" text-anchor="end">${t.toFixed(dec)}</text>`;
   }
-  o.rows.forEach((r, i) => {
-    const cl = `c-axis${i === n - 1 ? ' today' : ''}`;
-    if (n <= 14) {
-      svg += `<text class="${cl}" x="${x(i)}" y="${Ht - padB + 17}" text-anchor="middle">${dfWdNarrow.format(r.d)}</text>`;
-      svg += `<text class="${cl}" x="${x(i)}" y="${Ht - padB + 32}" text-anchor="middle">${new Date(r.d).getDate()}</text>`;
-    } else if ((n - 1 - i) % 5 === 0) {
-      svg += `<text class="${cl}" x="${x(i)}" y="${Ht - padB + 17}" text-anchor="middle">${new Date(r.d).getDate()}</text>`;
-    }
-  });
+  o.rows.forEach((r, i) => { svg += axisLabels(labels(r, i, n), x(i), Ht - padB, isNow(r)); });
   svg += `<line class="c-cross" x1="0" x2="0" y1="${padT}" y2="${padT + ph}" opacity="0"/>`;
   if (pts.length > 1) svg += `<path class="c-line" d="${pts.map(([i, v], j) => `${j ? 'L' : 'M'}${x(i)},${y(v)}`).join('')}"/>`;
   for (const [i, v] of pts) svg += `<circle class="c-dot" data-i="${i}" cx="${x(i)}" cy="${y(v)}" r="4.5"/>`;
   o.rows.forEach((r, i) => {
     const v = vals[i];
-    svg += `<rect class="c-hit" data-i="${i}" x="${padL + band * i}" y="${padT}" width="${band}" height="${ph + padB}" tabindex="0" role="img" aria-label="${dfDay.format(r.d)}: ${v != null ? fmtKg(v) : o.empty}"/>`;
+    svg += `<rect class="c-hit" data-i="${i}" x="${padL + band * i}" y="${padT}" width="${band}" height="${ph + padB}" tabindex="0" role="img" aria-label="${when(r)}: ${v != null ? fmtKg(v) : o.empty}"/>`;
   });
   svg += '</svg><div class="tip" aria-hidden="true"></div>';
   box.innerHTML = svg;
@@ -637,8 +623,8 @@ function drawLine(box, o) {
   const show = i => {
     const r = o.rows[i], v = vals[i];
     const prev = pts.filter(([j]) => j < i).pop();
-    tip.replaceChildren(el('strong', {}, v != null ? fmtKg(v) : o.empty), el('span', {}, dfDay.format(r.d)),
-      v != null && prev ? el('span', {}, `${signed(v - prev[1], 'kg')} since ${dfDay.format(o.rows[prev[0]].d)}`) : '');
+    tip.replaceChildren(el('strong', {}, v != null ? fmtKg(v) + (o.avgNote ? ' average' : '') : o.empty), el('span', {}, when(r)),
+      v != null && prev ? el('span', {}, `${signed(v - prev[1], 'kg')} since ${when(o.rows[prev[0]])}`) : '');
     tip.style.left = clamp(x(i), 70, W - 70) + 'px';
     tip.style.top = (v != null ? y(v) : padT + ph / 2) - 12 + 'px';
     tip.classList.add('show');
@@ -657,34 +643,144 @@ function drawLine(box, o) {
   box._hide = hide;
 }
 
-/* ---------- Calories & macros (opened from the Dashboard) ---------- */
-function openCalories(period) {
-  prefs.calPeriod = period;
-  savePrefs();
-  calAnchor = Date.now();
-  history.pushState({ view: 'calories' }, '');
-  go('calories');
-}
-function periodRange() {
-  const a = new Date(startOfDay(calAnchor));
-  if (prefs.calPeriod === 'day') return [a.getTime(), a.getTime()];
-  if (prefs.calPeriod === 'week') { const first = addDays(a.getTime(), -((a.getDay() + 6) % 7)); return [first, addDays(first, 6)]; }
-  return [new Date(a.getFullYear(), a.getMonth(), 1).getTime(), new Date(a.getFullYear(), a.getMonth() + 1, 0).getTime()];
-}
-function shiftPeriod(dir) {
-  const d = new Date(calAnchor);
-  if (prefs.calPeriod === 'day') d.setDate(d.getDate() + dir);
-  else if (prefs.calPeriod === 'week') d.setDate(d.getDate() + 7 * dir);
-  else d.setMonth(d.getMonth() + dir, 1);
-  calAnchor = Math.min(d.getTime(), Date.now());
-  renderCalories();
-}
+/* ---------- detail screens (opened from the Dashboard cards) ---------- */
+const dfMonthNarrow = new Intl.DateTimeFormat('en-GB', { month: 'narrow' });
 const dfMonthDay = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
-function periodLabel(first, last) {
-  const today = startOfDay(Date.now());
-  if (prefs.calPeriod === 'day') return first === today ? `Today, ${dfDay.format(first)}` : first === addDays(today, -1) ? `Yesterday, ${dfDay.format(first)}` : dfDay.format(first);
-  if (prefs.calPeriod === 'week') return `${first <= today && today <= last ? 'This week, ' : ''}${dfMonthDay.format(first)} – ${dfMonthDay.format(last)}`;
-  return dfMonth.format(first);
+
+function openDetail(view) {
+  if (!DETAIL_VIEWS.includes(prefs.view)) detailFrom = prefs.view;
+  if (anchors[view] != null) anchors[view] = Date.now();
+  history.pushState({ detail: view }, '');
+  go(view);
+}
+function closeDetail() {
+  if (history.state && history.state.detail) history.back();
+  else go(detailFrom || 'dashboard');
+}
+function rangeFor(view) {
+  const a = new Date(startOfDay(anchors[view])), p = prefs.periods[view];
+  if (p === 'day') return [a.getTime(), a.getTime()];
+  if (p === 'week') { const first = addDays(a.getTime(), -((a.getDay() + 6) % 7)); return [first, addDays(first, 6)]; }
+  if (p === 'month') return [new Date(a.getFullYear(), a.getMonth(), 1).getTime(), new Date(a.getFullYear(), a.getMonth() + 1, 0).getTime()];
+  return [new Date(a.getFullYear(), 0, 1).getTime(), new Date(a.getFullYear(), 11, 31).getTime()];
+}
+function shiftDetail(view, dir) {
+  const d = new Date(anchors[view]), p = prefs.periods[view];
+  if (p === 'day') d.setDate(d.getDate() + dir);
+  else if (p === 'week') d.setDate(d.getDate() + 7 * dir);
+  else if (p === 'month') d.setMonth(d.getMonth() + dir, 1);
+  else d.setFullYear(d.getFullYear() + dir, 0, 1);
+  anchors[view] = Math.min(d.getTime(), Date.now());
+  renderDetail(view);
+}
+function periodLabel(view, first, last) {
+  const today = startOfDay(Date.now()), p = prefs.periods[view], now = first <= today && today <= last;
+  if (p === 'day') return first === today ? `Today, ${dfDay.format(first)}` : first === addDays(today, -1) ? `Yesterday, ${dfDay.format(first)}` : dfDay.format(first);
+  if (p === 'week') return `${now ? 'This week, ' : ''}${dfMonthDay.format(first)} – ${dfMonthDay.format(last)}`;
+  if (p === 'month') return dfMonth.format(first);
+  return String(new Date(first).getFullYear());
+}
+function periodUI(view, first, lastFull) {
+  $$(`[data-periods="${view}"] [data-p]`).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.p === prefs.periods[view])));
+  $(`#${view}Label`).textContent = periodLabel(view, first, lastFull);
+  $(`[data-view="${view}"][data-shift="1"]`).disabled = lastFull >= startOfDay(Date.now());
+}
+function renderDetail(view) {
+  if (view === 'calories') renderCalories();
+  else if (view === 'steps') renderSteps();
+  else if (view === 'weight') renderWeight();
+  else if (view === 'history') renderHistory();
+}
+/** One row per month of `year`: average steps per day with data, steps total, days at goal, average weight. */
+function monthRows(year) {
+  const today = startOfDay(Date.now()), goal = data.settings.stepsGoal, out = [];
+  for (let m = 0; m < 12; m++) {
+    const first = new Date(year, m, 1).getTime(), lastFull = new Date(year, m + 1, 0).getTime();
+    const days = first > today ? [] : rowsBetween(first, Math.min(lastFull, today));
+    const st = days.filter(r => r.steps != null), wt = days.filter(r => r.weight != null);
+    const total = st.reduce((a, r) => a + r.steps, 0);
+    out.push({
+      d: first, k: `${year}-${pad(m + 1)}`, current: first <= today && today <= lastFull,
+      steps: st.length ? total / st.length : null, stepsTotal: total, stepsDays: st.length,
+      atGoal: goal ? st.filter(r => r.steps >= goal).length : null,
+      weight: wt.length ? wt.reduce((a, r) => a + r.weight, 0) / wt.length : null, weighIns: wt.length,
+    });
+  }
+  return out;
+}
+const monthLabels = r => [dfMonthNarrow.format(r.d)];
+const monthWhen = r => dfMonth.format(r.d);
+function summaryHead(label, value, unit, side) {
+  return el('div', { class: 'cal-head' },
+    el('div', {}, el('div', { class: 'tile-label' }, label), el('div', { class: 'cal-big' }, value, el('span', { class: 'tile-unit' }, unit))),
+    el('div', { class: 'cal-side muted small' }, side.filter(Boolean).map(t => el('div', {}, t))));
+}
+function table(head, rows) {
+  return el('table', { class: 'dtable' }, el('thead', {}, el('tr', {}, head.map(h => el('th', {}, h)))), el('tbody', {}, rows));
+}
+
+function renderSteps() {
+  const v = 'steps', p = prefs.periods.steps, [first, lastFull] = rangeFor(v), today = startOfDay(Date.now()), last = Math.min(lastFull, today);
+  periodUI(v, first, lastFull);
+  const goal = data.settings.stepsGoal, days = rowsBetween(first, last), withData = days.filter(r => r.steps != null);
+  const box = $('#stepsSummary');
+  box.replaceChildren();
+  if (!withData.length) box.append(el('p', { class: 'empty' }, 'No steps recorded in this period.'));
+  else {
+    const total = withData.reduce((a, r) => a + r.steps, 0), atGoal = goal ? withData.filter(r => r.steps >= goal).length : null;
+    box.append(summaryHead('Average per day', nf.format(Math.round(total / withData.length)), 'steps', [
+      `${nf.format(total)} steps in total`,
+      goal ? `Goal of ${nf.format(goal)} reached on ${atGoal} of ${withData.length} ${withData.length === 1 ? 'day' : 'days'}` : null]));
+  }
+  const ref = goal ? { v: goal, label: `Goal ${nf.format(goal)}` } : null;
+  if (p === 'year') {
+    const months = monthRows(new Date(first).getFullYear());
+    drawBars($('#chartStepsDetail'), { rows: months, cls: 'steps', get: r => r.steps, title: 'Average steps per day, by month', axis: compact,
+      fmt: v => `${nf.format(Math.round(v))} a day`, empty: 'No steps recorded', labels: monthLabels, when: monthWhen, ref });
+    $('#stepsTableTitle').textContent = 'Month by month';
+    $('#stepsTable').replaceChildren(table(['Month', 'Per day', 'Total', 'At goal'],
+      months.filter(r => r.stepsDays).reverse().map(r => el('tr', {}, el('th', { scope: 'row' }, dfMonth.format(r.d)),
+        el('td', {}, nf.format(Math.round(r.steps))), el('td', {}, nf.format(r.stepsTotal)), el('td', {}, goal ? `${r.atGoal} of ${r.stepsDays} days` : '–')))));
+  } else {
+    drawBars($('#chartStepsDetail'), { rows: rowsBetween(first, lastFull), cls: 'steps', get: r => r.steps, title: 'Steps per day', axis: compact,
+      fmt: v => `${nf.format(v)} steps`, empty: 'No steps recorded', ref, note: (r, val) => (goal && val ? `${Math.floor((val / goal) * 100)}% of goal` : '') });
+    $('#stepsTableTitle').textContent = 'Day by day';
+    $('#stepsTable').replaceChildren(table(['Day', 'Steps', 'Of goal'],
+      [...days].reverse().map(r => el('tr', {}, el('th', { scope: 'row' }, dfDay.format(r.d)),
+        el('td', {}, r.steps != null ? nf.format(r.steps) : '–'),
+        el('td', {}, r.steps != null && goal ? `${Math.floor((r.steps / goal) * 100)}%` : '–')))));
+  }
+}
+
+function renderWeight() {
+  const v = 'weight', p = prefs.periods.weight, [first, lastFull] = rangeFor(v), today = startOfDay(Date.now()), last = Math.min(lastFull, today);
+  periodUI(v, first, lastFull);
+  const days = rowsBetween(first, last), w = days.filter(r => r.weight != null);
+  const box = $('#weightSummary');
+  box.replaceChildren();
+  if (!w.length) box.append(el('p', { class: 'empty' }, 'No weigh-ins in this period.'));
+  else {
+    const latest = w[w.length - 1], kgs = w.map(r => r.weight);
+    box.append(summaryHead(`Last weigh-in, ${dfDay.format(latest.d)}`, latest.weight.toFixed(1), 'kg', [
+      w.length > 1 ? `${signed(latest.weight - w[0].weight, 'kg')} since ${dfDay.format(w[0].d)}` : null,
+      w.length > 1 ? `Lowest ${fmtKg(Math.min(...kgs))}, highest ${fmtKg(Math.max(...kgs))}` : null,
+      `${w.length} ${w.length === 1 ? 'weigh-in' : 'weigh-ins'}`]));
+  }
+  if (p === 'year') {
+    const months = monthRows(new Date(first).getFullYear());
+    drawLine($('#chartWeightDetail'), { rows: months, get: r => r.weight, title: 'Average weight by month', empty: 'No weigh-ins', labels: monthLabels, when: monthWhen, avgNote: true });
+    $('#weightTableTitle').textContent = 'Month by month';
+    const withW = months.filter(r => r.weighIns);
+    $('#weightTable').replaceChildren(table(['Month', 'Average', 'Change', 'Weigh-ins'],
+      withW.map((r, i) => el('tr', {}, el('th', { scope: 'row' }, dfMonth.format(r.d)), el('td', {}, fmtKg(r.weight)),
+        el('td', {}, i ? signed(r.weight - withW[i - 1].weight, 'kg') : '–'), el('td', {}, String(r.weighIns)))).reverse()));
+  } else {
+    drawLine($('#chartWeightDetail'), { rows: rowsBetween(first, lastFull), get: r => r.weight, title: 'Weight per day', empty: 'No weigh-in' });
+    $('#weightTableTitle').textContent = 'Weigh-ins';
+    $('#weightTable').replaceChildren(table(['Day', 'Weight', 'Change'],
+      w.map((r, i) => el('tr', {}, el('th', { scope: 'row' }, dfDay.format(r.d)), el('td', {}, fmtKg(r.weight)),
+        el('td', {}, i ? signed(r.weight - w[i - 1].weight, 'kg') : '–'))).reverse()));
+  }
 }
 
 function macroBar(split) {
@@ -696,12 +792,10 @@ function macroBar(split) {
 }
 
 function renderCalories() {
-  const [first, lastFull] = periodRange(), today = startOfDay(Date.now()), last = Math.min(lastFull, today);
+  const [first, lastFull] = rangeFor('calories'), today = startOfDay(Date.now()), last = Math.min(lastFull, today);
   const st = data.settings, rows = rowsBetween(first, last), logged = rows.filter(r => r.kcal != null);
-  $$('[data-period]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.period === prefs.calPeriod)));
-  $('#calLabel').textContent = periodLabel(first, lastFull);
-  $('#calNext').disabled = lastFull >= today;
-  const isDay = prefs.calPeriod === 'day';
+  periodUI('calories', first, lastFull);
+  const isDay = prefs.periods.calories === 'day';
   const sum = k => logged.reduce((a, r) => a + (r[k] || 0), 0);
   const withMacros = logged.filter(r => (r.p || r.c || r.f));
   const split = macroSplit(sum('p'), sum('c'), sum('f'));
@@ -738,7 +832,7 @@ function renderCalories() {
   if (isDay) return;
   $('#calLegend').replaceChildren(...MACROS.map(m => el('span', { class: 'lg' }, el('span', { class: `mkey ${m.cls}` }), m.name)),
     el('span', { class: 'lg' }, el('span', { class: 'mkey m-x' }), 'No macros'));
-  drawStacked($('#chartMacros'), rows, st.kcalTarget);
+  drawStacked($('#chartMacros'), rowsBetween(first, lastFull), st.kcalTarget);
   const cell = v => el('td', {}, v);
   const mcell = (r, i) => {
     const m = macroSplit(r.p, r.c, r.f);
@@ -780,13 +874,7 @@ function drawStacked(box, rows, target) {
         base = yb - hh;
       });
     }
-    const cl = `c-axis${r.k === dayKey(Date.now()) ? ' today' : ''}`;
-    if (n <= 14) {
-      svg += `<text class="${cl}" x="${cx}" y="${Ht - padB + 17}" text-anchor="middle">${dfWdNarrow.format(r.d)}</text>`;
-      svg += `<text class="${cl}" x="${cx}" y="${Ht - padB + 32}" text-anchor="middle">${new Date(r.d).getDate()}</text>`;
-    } else if ((n - 1 - i) % 5 === 0) {
-      svg += `<text class="${cl}" x="${cx}" y="${Ht - padB + 17}" text-anchor="middle">${new Date(r.d).getDate()}</text>`;
-    }
+    svg += axisLabels(dayLabels(r, i, n), cx, Ht - padB, isNow(r));
   });
   if (target > 0) {
     svg += `<line class="c-ref" x1="${padL}" x2="${W - padR}" y1="${y(target)}" y2="${y(target)}"/>`;
@@ -858,7 +946,7 @@ async function pullHealth() {
 }
 function renderHealthViews() {
   if (prefs.view === 'dashboard') renderDashboard();
-  if (prefs.view === 'calories') renderCalories();
+  if (['calories', 'steps', 'weight'].includes(prefs.view)) renderDetail(prefs.view);
   if (prefs.view === 'settings') renderHealthSettings();
 }
 
@@ -910,23 +998,24 @@ function renderAll() {
   tick();
   renderStreak();
   renderRecent();
-  if (prefs.view === 'history') renderHistory();
   if (prefs.view === 'dashboard') renderDashboard();
-  if (prefs.view === 'calories') renderCalories();
+  if (DETAIL_VIEWS.includes(prefs.view)) renderDetail(prefs.view);
   if (prefs.view === 'settings') renderSettings();
   renderSyncStatus();
 }
 
 function go(view) {
-  if (!VIEWS.includes(view)) view = 'timer';
+  if (!VIEWS.includes(view)) view = 'dashboard';
+  const detail = DETAIL_VIEWS.includes(view);
+  if (!detail) detailFrom = view;
   prefs.view = view;
   savePrefs();
   document.body.dataset.view = view;
-  const navView = view === 'calories' ? 'dashboard' : view;
+  const navView = detail ? detailFrom : view;
   $$('.nav-btn, .tab-btn').forEach(b => b.setAttribute('aria-current', b.dataset.nav === navView ? 'page' : 'false'));
-  if (view === 'history') renderHistory();
+  $$('[data-back] span').forEach(sp => { sp.textContent = detailFrom === 'timer' ? 'IF' : 'Dashboard'; });
   if (view === 'dashboard') renderDashboard();
-  if (view === 'calories') renderCalories();
+  if (detail) renderDetail(view);
   if (view === 'settings') renderSettings();
   window.scrollTo(0, 0);
 }
@@ -1413,12 +1502,17 @@ function bind() {
   intSetting('#kcalTargetInput', 'kcalTarget', 10000, 'calorie target');
   $$('[data-range]').forEach(b => b.addEventListener('click', () => { prefs.dashRange = +b.dataset.range; savePrefs(); renderDashboard(); }));
   $('#apkLink').href = APK_URL;
-  $$('[data-period]').forEach(b => b.addEventListener('click', () => { prefs.calPeriod = b.dataset.period; savePrefs(); calAnchor = Date.now(); renderCalories(); }));
-  $('#calPrev').addEventListener('click', () => shiftPeriod(-1));
-  $('#calNext').addEventListener('click', () => shiftPeriod(1));
-  $('#calDetails').addEventListener('click', () => openCalories('week'));
-  $('#calBack').addEventListener('click', () => (history.state && history.state.view === 'calories' ? history.back() : go('dashboard')));
-  window.addEventListener('popstate', () => { if (prefs.view === 'calories') go('dashboard'); });
+  $$('[data-periods] [data-p]').forEach(b => b.addEventListener('click', () => {
+    const view = b.closest('[data-periods]').dataset.periods;
+    prefs.periods[view] = b.dataset.p;
+    savePrefs();
+    anchors[view] = Date.now();
+    renderDetail(view);
+  }));
+  $$('[data-shift]').forEach(b => b.addEventListener('click', () => shiftDetail(b.dataset.view, +b.dataset.shift)));
+  $$('[data-back]').forEach(b => b.addEventListener('click', closeDetail));
+  $$('[data-open]').forEach(b => b.addEventListener('click', () => openDetail(b.dataset.open)));
+  window.addEventListener('popstate', () => { if (DETAIL_VIEWS.includes(prefs.view)) go(detailFrom || 'dashboard'); });
 
   $('#syncForm').addEventListener('submit', async e => {
     e.preventDefault();
@@ -1470,9 +1564,8 @@ function bind() {
   const ro = new ResizeObserver(() => {
     cancelAnimationFrame(resizeRaf);
     resizeRaf = requestAnimationFrame(() => {
-      if (prefs.view === 'history') renderChart();
       if (prefs.view === 'dashboard') renderDashboard();
-      if (prefs.view === 'calories') renderCalories();
+      if (DETAIL_VIEWS.includes(prefs.view)) renderDetail(prefs.view);
     });
   });
   $$('.chart-box').forEach(b => ro.observe(b));

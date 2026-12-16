@@ -89,7 +89,7 @@ a { color: inherit; }
 .main { padding: 4px 16px calc(var(--tabbar-h) + var(--safe-b) + 28px); max-width: 1120px; margin: 0 auto; }
 .tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
-  display: grid; grid-template-columns: repeat(4, 1fr);
+  display: grid; grid-template-columns: repeat(3, 1fr);
   height: calc(var(--tabbar-h) + var(--safe-b)); padding-bottom: var(--safe-b);
   background: var(--surface); border-top: 1px solid var(--line);
 }
@@ -102,6 +102,8 @@ a { color: inherit; }
 body[data-view="timer"] #view-timer,
 body[data-view="dashboard"] #view-dashboard,
 body[data-view="calories"] #view-calories,
+body[data-view="steps"] #view-steps,
+body[data-view="weight"] #view-weight,
 body[data-view="history"] #view-history,
 body[data-view="settings"] #view-settings { display: block; animation: fade .18s ease; }
 @keyframes fade { from { opacity: .4; } to { opacity: 1; } }
@@ -246,7 +248,10 @@ body.fasting .idle-only, body:not(.fasting) .active-only { display: none; }
 
 /* ---------- dashboard ---------- */
 .dash-source { margin: -6px 0 14px; }
-.dash-tile { display: flex; flex-direction: column; }
+.dash-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; text-align: left; cursor: pointer; transition: border-color .15s; }
+.dash-tile:hover { border-color: var(--ink-3); }
+.dash-tile .tile-icon { width: 34px; height: 34px; border-radius: 10px; }
+.dash-tile .tile-icon .ic { width: 19px; height: 19px; }
 .tile-top { display: flex; align-items: center; gap: 8px; }
 .tile-icon { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; flex: none; color: #fff; }
 .tile-icon .ic { width: 16px; height: 16px; }
@@ -258,7 +263,7 @@ body.fasting .idle-only, body:not(.fasting) .active-only { display: none; }
 .tile-link:hover { border-color: var(--ink-3); }
 .tile-go { margin-left: auto; color: var(--ink-3); }
 .tile-go .ic { width: 18px; height: 18px; }
-.dash-tile .tile-value { margin-top: 10px; }
+.dash-tile .tile-value { margin-top: 0; }
 .tile-sub { font-size: 12.5px; color: var(--ink-2); margin-top: 2px; }
 .dash-charts { display: grid; gap: 16px; margin-bottom: 16px; }
 .dash-charts .chart-card { margin: 0; }
@@ -311,6 +316,8 @@ body.fasting .idle-only, body:not(.fasting) .active-only { display: none; }
 .legend .lg { display: inline-flex; align-items: center; gap: 6px; }
 #calChartCard { margin-bottom: 16px; }
 .table-card h2 { margin-bottom: 4px; }
+.detail-chart { margin-bottom: 16px; }
+.detail-chart .chart-box { margin-top: 0; }
 .connect-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; flex-wrap: wrap; }
 .connect-card p { margin: 4px 0 0; }
 .table-card summary { cursor: pointer; font-weight: 650; }

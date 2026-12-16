@@ -12,7 +12,7 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 <script>
   // Apply the saved theme before first paint, so dark mode doesn't flash white.
   (function () {
@@ -35,8 +35,7 @@
     </div>
     <nav class="side-nav" aria-label="Main">
       <button class="nav-btn" type="button" data-nav="dashboard"><i data-i="chart"></i><span>Dashboard</span></button>
-      <button class="nav-btn" type="button" data-nav="timer"><i data-i="timer"></i><span>Timer</span></button>
-      <button class="nav-btn" type="button" data-nav="history"><i data-i="history"></i><span>History</span></button>
+      <button class="nav-btn" type="button" data-nav="timer"><i data-i="timer"></i><span>IF</span></button>
       <button class="nav-btn" type="button" data-nav="settings"><i data-i="settings"></i><span>Settings</span></button>
     </nav>
     <div class="side-foot">
@@ -58,7 +57,7 @@
 
     <!-- TIMER -->
     <section class="view" id="view-timer" aria-labelledby="h-timer">
-      <h1 class="view-title desktop-only" id="h-timer">Timer</h1>
+      <h1 class="view-title desktop-only" id="h-timer">IF</h1>
       <div class="timer-grid">
         <div class="card timer-card" id="timerCard">
           <div class="ring-wrap">
@@ -111,7 +110,7 @@
           <div class="card">
             <div class="card-head">
               <h2>Recent fasts</h2>
-              <button class="btn-link" type="button" data-nav="history">All history</button>
+              <button class="btn-link" type="button" data-open="history">All history</button>
             </div>
             <div class="fast-list" id="recentList"></div>
           </div>
@@ -139,19 +138,19 @@
       </div>
       <div class="dash-charts">
         <div class="card chart-card">
-          <div class="card-head"><h2><span class="key fast"></span>Fasting</h2><span class="muted small">Longest fast per day</span></div>
+          <div class="card-head"><h2><span class="key fast"></span>Fasting</h2></div>
           <div class="chart-box dash-chart" id="chartFast"></div>
         </div>
         <div class="card chart-card">
-          <div class="card-head"><h2><span class="key steps"></span>Steps</h2><span class="muted small">Per day</span></div>
+          <div class="card-head"><h2><span class="key steps"></span>Steps</h2></div>
           <div class="chart-box dash-chart" id="chartSteps"></div>
         </div>
         <div class="card chart-card">
-          <div class="card-head"><h2><span class="key food"></span>Calories eaten</h2><button class="btn-link" type="button" id="calDetails">Macros, by day, week or month</button></div>
+          <div class="card-head"><h2><span class="key food"></span>Calories eaten</h2></div>
           <div class="chart-box dash-chart" id="chartFood"></div>
         </div>
         <div class="card chart-card">
-          <div class="card-head"><h2><span class="key weight"></span>Weight</h2><span class="muted small">Last weigh-in of each day, kg</span></div>
+          <div class="card-head"><h2><span class="key weight"></span>Weight (kg)</h2></div>
           <div class="chart-box dash-chart" id="chartWeight"></div>
         </div>
       </div>
@@ -161,25 +160,25 @@
       </details>
     </section>
 
-    <!-- CALORIES & MACROS (opened from the Dashboard) -->
+    <!-- DETAIL SCREENS (opened from the Dashboard cards) -->
     <section class="view" id="view-calories" aria-labelledby="h-cal">
-      <button class="back-btn" type="button" id="calBack"><i data-i="chevron-left"></i>Dashboard</button>
+      <button class="back-btn" type="button" data-back><i data-i="chevron-left"></i><span>Dashboard</span></button>
       <div class="view-head">
         <h1 class="view-title" id="h-cal">Calories &amp; macros</h1>
-        <div class="seg seg-sm" role="group" aria-label="Period">
-          <button type="button" data-period="day">Day</button>
-          <button type="button" data-period="week">Week</button>
-          <button type="button" data-period="month">Month</button>
+        <div class="seg seg-sm" role="group" aria-label="Period" data-periods="calories">
+          <button type="button" data-p="day">Day</button>
+          <button type="button" data-p="week">Week</button>
+          <button type="button" data-p="month">Month</button>
         </div>
       </div>
       <div class="period-nav">
-        <button class="icon-btn" type="button" id="calPrev" aria-label="Previous period"><i data-i="chevron-left"></i></button>
-        <div class="period-label" id="calLabel" aria-live="polite"></div>
-        <button class="icon-btn" type="button" id="calNext" aria-label="Next period"><i data-i="chevron-right"></i></button>
+        <button class="icon-btn" type="button" data-view="calories" data-shift="-1" aria-label="Previous period"><i data-i="chevron-left"></i></button>
+        <div class="period-label" id="caloriesLabel" aria-live="polite"></div>
+        <button class="icon-btn" type="button" data-view="calories" data-shift="1" aria-label="Next period"><i data-i="chevron-right"></i></button>
       </div>
       <div class="card cal-summary" id="calSummary"></div>
       <div class="card chart-card" id="calChartCard">
-        <div class="card-head"><h2>Calories by macro</h2><span class="muted small">Per day</span></div>
+        <div class="card-head"><h2>Calories by macro</h2></div>
         <div class="legend" id="calLegend"></div>
         <div class="chart-box dash-chart" id="chartMacros"></div>
       </div>
@@ -189,10 +188,61 @@
       </div>
     </section>
 
+    <section class="view" id="view-steps" aria-labelledby="h-steps">
+      <button class="back-btn" type="button" data-back><i data-i="chevron-left"></i><span>Dashboard</span></button>
+      <div class="view-head">
+        <h1 class="view-title" id="h-steps">Steps</h1>
+        <div class="seg seg-sm" role="group" aria-label="Period" data-periods="steps">
+          <button type="button" data-p="week">Week</button>
+          <button type="button" data-p="month">Month</button>
+          <button type="button" data-p="year">Year</button>
+        </div>
+      </div>
+      <div class="period-nav">
+        <button class="icon-btn" type="button" data-view="steps" data-shift="-1" aria-label="Previous period"><i data-i="chevron-left"></i></button>
+        <div class="period-label" id="stepsLabel" aria-live="polite"></div>
+        <button class="icon-btn" type="button" data-view="steps" data-shift="1" aria-label="Next period"><i data-i="chevron-right"></i></button>
+      </div>
+      <div class="card cal-summary" id="stepsSummary"></div>
+      <div class="card chart-card detail-chart">
+        <div class="chart-box dash-chart" id="chartStepsDetail"></div>
+      </div>
+      <div class="card table-card">
+        <h2 id="stepsTableTitle">Day by day</h2>
+        <div class="table-wrap" id="stepsTable"></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-weight" aria-labelledby="h-weight">
+      <button class="back-btn" type="button" data-back><i data-i="chevron-left"></i><span>Dashboard</span></button>
+      <div class="view-head">
+        <h1 class="view-title" id="h-weight">Weight</h1>
+        <div class="seg seg-sm" role="group" aria-label="Period" data-periods="weight">
+          <button type="button" data-p="week">Week</button>
+          <button type="button" data-p="month">Month</button>
+          <button type="button" data-p="year">Year</button>
+        </div>
+      </div>
+      <div class="period-nav">
+        <button class="icon-btn" type="button" data-view="weight" data-shift="-1" aria-label="Previous period"><i data-i="chevron-left"></i></button>
+        <div class="period-label" id="weightLabel" aria-live="polite"></div>
+        <button class="icon-btn" type="button" data-view="weight" data-shift="1" aria-label="Next period"><i data-i="chevron-right"></i></button>
+      </div>
+      <div class="card cal-summary" id="weightSummary"></div>
+      <div class="card chart-card detail-chart">
+        <div class="chart-box dash-chart" id="chartWeightDetail"></div>
+      </div>
+      <div class="card table-card">
+        <h2 id="weightTableTitle">Weigh-ins</h2>
+        <div class="table-wrap" id="weightTable"></div>
+      </div>
+    </section>
+
     <!-- HISTORY -->
     <section class="view" id="view-history" aria-labelledby="h-history">
+      <button class="back-btn" type="button" data-back><i data-i="chevron-left"></i><span>Dashboard</span></button>
       <div class="view-head">
-        <h1 class="view-title" id="h-history">History</h1>
+        <h1 class="view-title" id="h-history">Fasting</h1>
         <button class="btn btn-ghost btn-sm" type="button" id="addPastBtn"><i data-i="plus"></i>Add past fast</button>
       </div>
       <div class="tiles" id="tiles"></div>
@@ -312,15 +362,14 @@
 
   <nav class="tabbar" aria-label="Main">
     <button class="tab-btn" type="button" data-nav="dashboard"><i data-i="chart"></i><span>Dashboard</span></button>
-    <button class="tab-btn" type="button" data-nav="timer"><i data-i="timer"></i><span>Timer</span></button>
-    <button class="tab-btn" type="button" data-nav="history"><i data-i="history"></i><span>History</span></button>
+    <button class="tab-btn" type="button" data-nav="timer"><i data-i="timer"></i><span>IF</span></button>
     <button class="tab-btn" type="button" data-nav="settings"><i data-i="settings"></i><span>Settings</span></button>
   </nav>
 </div>
 
 <dialog id="dlg" aria-modal="true"></dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="vendor/qrcode.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="vendor/qrcode.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>
