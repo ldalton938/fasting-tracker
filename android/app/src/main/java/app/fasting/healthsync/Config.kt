@@ -1,0 +1,39 @@
+package app.fasting.healthsync
+
+import android.content.Context
+
+/** Settings kept on the phone only (the token never leaves this app except to GitHub). */
+class Config(ctx: Context) {
+    private val p = ctx.getSharedPreferences("sync", Context.MODE_PRIVATE)
+
+    var repo: String
+        get() = p.getString("repo", DEFAULT_REPO)!!
+        set(v) = p.edit().putString("repo", v).apply()
+    var path: String
+        get() = p.getString("path", DEFAULT_PATH)!!
+        set(v) = p.edit().putString("path", v).apply()
+    var token: String
+        get() = p.getString("token", "")!!
+        set(v) = p.edit().putString("token", v).apply()
+    var lastSync: Long
+        get() = p.getLong("lastSync", 0)
+        set(v) = p.edit().putLong("lastSync", v).apply()
+    var lastError: String
+        get() = p.getString("lastError", "")!!
+        set(v) = p.edit().putString("lastError", v).apply()
+    var lastSummary: String
+        get() = p.getString("lastSummary", "")!!
+        set(v) = p.edit().putString("lastSummary", v).apply()
+    var backfilled: Boolean
+        get() = p.getBoolean("backfilled", false)
+        set(v) = p.edit().putBoolean("backfilled", v).apply()
+
+    val ready get() = token.isNotBlank() && repo.isNotBlank()
+
+    companion object {
+        const val API = "https://api.github.com"
+        const val DEFAULT_REPO = "moviemakerjapann-bit/fasting-data"
+        const val DEFAULT_PATH = "health.json"
+        const val APP_URL = "https://moviemakerjapann-bit.github.io/fasting-tracker/"
+    }
+}

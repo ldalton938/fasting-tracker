@@ -12,7 +12,10 @@ const SUBS_PATH = 'push-subscriptions.json';
 // Public half of the key the alert job signs notifications with (the private half is a repo secret).
 const VAPID_PUBLIC = 'BPch2AUs2kXtXiOvPwcf6M4md49a9e9ZiMIj1GI1wf3-R8qWw5Kp7t1sFiXVfWb-GNMB9pF75U0nZib1QzQ773U';
 const RING_C = 2 * Math.PI * 104;
-const VIEWS = ['timer', 'history', 'settings'];
+const VIEWS = ['timer', 'dashboard', 'history', 'settings'];
+const HEALTH_KEY = 'ft.health.v1', HEALTH_PATH = 'health.json';
+const APK_URL = 'https://github.com/moviemakerjapann-bit/fasting-tracker/releases/latest/download/fasting-health-sync.apk';
+const COMPANION_PKG = 'app.fasting.healthsync';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -39,6 +42,9 @@ const ICONS = {
   upload: '<path d="M12 3v12M17 8l-5-5-5 5M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>',
   bell: '<path d="M10.27 21a2 2 0 0 0 3.46 0"/><path d="M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.41 5.96-2.74 7.33"/>',
   'bell-off': '<path d="M10.27 21a2 2 0 0 0 3.46 0"/><path d="M17 17H4a1 1 0 0 1-.74-1.67C4.59 13.96 6 12.5 6 8a6 6 0 0 1 .26-1.74"/><path d="m2 2 20 20"/><path d="M8.67 3.18A6 6 0 0 1 18 8c0 1.83.23 3.23.6 4.35"/>',
+  chart: '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
+  footprints: '<path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/><path d="M16 17h4"/><path d="M4 13h4"/>',
+  utensils: '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>',
   link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
 };
 function icon(name, cls = '') {
@@ -70,7 +76,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
 
 function emptyData() {
-  return { version: 1, settings: { defaultGoal: 16, streakHours: 16, alertHourBefore: false, updatedAt: 0 }, fasts: [] };
+  return { version: 1, settings: { defaultGoal: 16, streakHours: 16, alertHourBefore: false, stepsGoal: 10000, kcalTarget: 0, updatedAt: 0 }, fasts: [] };
 }
 function sanitizeFast(f) {
   if (!f || typeof f !== 'object' || typeof f.id !== 'string' || !f.id) return null;
@@ -95,6 +101,8 @@ function sanitizeData(raw) {
       defaultGoal: roundGoal(num(s.defaultGoal) ?? 16),
       streakHours: roundGoal(num(s.streakHours) ?? 16),
       alertHourBefore: s.alertHourBefore === true,
+      stepsGoal: Math.round(clamp(num(s.stepsGoal) ?? 10000, 0, 100000)),
+      kcalTarget: Math.round(clamp(num(s.kcalTarget) ?? 0, 0, 10000)),
       updatedAt: num(s.updatedAt) ?? 0,
     },
     fasts: raw.fasts.map(sanitizeFast).filter(Boolean),
@@ -104,7 +112,7 @@ function sanitizeData(raw) {
 function normalize(d) {
   return {
     version: 1,
-    settings: { defaultGoal: d.settings.defaultGoal, streakHours: d.settings.streakHours, alertHourBefore: !!d.settings.alertHourBefore, updatedAt: d.settings.updatedAt },
+    settings: { defaultGoal: d.settings.defaultGoal, streakHours: d.settings.streakHours, alertHourBefore: !!d.settings.alertHourBefore, stepsGoal: d.settings.stepsGoal ?? 10000, kcalTarget: d.settings.kcalTarget ?? 0, updatedAt: d.settings.updatedAt },
     fasts: d.fasts.map(f => {
       const o = { id: f.id, start: f.start, end: f.end, goal: f.goal, note: f.note, updatedAt: f.updatedAt };
       if (f.deleted) o.deleted = true;
@@ -125,9 +133,23 @@ function mergeData(a, b) {
 }
 
 let data = sanitizeData(loadJSON(DATA_KEY)) || emptyData();
-let prefs = Object.assign({ theme: 'auto', display: 'elapsed', view: 'timer', deviceId: '' }, loadJSON(PREFS_KEY));
+let prefs = Object.assign({ theme: 'auto', display: 'elapsed', view: 'timer', deviceId: '', dashRange: 7 }, loadJSON(PREFS_KEY));
 let sync = Object.assign({ apiBase: 'https://api.github.com', repo: DEFAULT_REPO, path: DEFAULT_PATH, token: '', lastSyncAt: 0, lastError: '' }, loadJSON(SYNC_KEY));
 let syncState = 'off';
+
+/* Daily steps and calories eaten, written to health.json by the Android companion app. Read-only here. */
+function sanitizeHealth(raw) {
+  if (!raw || typeof raw !== 'object' || !raw.days || typeof raw.days !== 'object') return null;
+  const days = {};
+  for (const [k, v] of Object.entries(raw.days)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !v || typeof v !== 'object') continue;
+    const steps = num(v.steps), kcalIn = num(v.kcalIn);
+    if (steps == null && kcalIn == null) continue;
+    days[k] = { steps: steps == null ? null : Math.round(steps), kcalIn: kcalIn == null ? null : Math.round(kcalIn) };
+  }
+  return { updatedAt: num(raw.updatedAt) || 0, days };
+}
+let health = sanitizeHealth(loadJSON(HEALTH_KEY));
 
 const saveData = () => saveJSON(DATA_KEY, data);
 const savePrefs = () => saveJSON(PREFS_KEY, prefs);
@@ -375,64 +397,189 @@ function barPath(x, base, w, h, r) {
   return `M${x},${base}V${top + r}A${r},${r} 0 0 1 ${x + r},${top}H${x + w - r}A${r},${r} 0 0 1 ${x + w},${top + r}V${base}Z`;
 }
 
-function renderChart() {
-  const box = $('#chart');
-  if (!box || !box.clientWidth) return;
-  const W = box.clientWidth, Ht = box.clientHeight || 200, now = Date.now(), today = startOfDay(now);
-  const X = data.settings.streakHours;
-  const longest = new Map();
+/** One row per calendar day (oldest first): longest fast that ended that day, steps, calories eaten. */
+function dayRows(n) {
+  const now = Date.now(), today = startOfDay(now), fastByDay = new Map();
   for (const f of liveFasts()) {
     const end = f.end ?? now, k = dayKey(end), v = (end - f.start) / H;
-    if (!longest.has(k) || longest.get(k).v < v) longest.set(k, { v, live: f.end == null });
+    if (!fastByDay.has(k) || fastByDay.get(k).v < v) fastByDay.set(k, { v, live: f.end == null });
   }
-  const cols = [];
-  for (let i = 13; i >= 0; i--) { const d = addDays(today, -i); cols.push({ d, ...(longest.get(dayKey(d)) || { v: 0, live: false }) }); }
-  const maxV = Math.max(X, ...cols.map(c => c.v));
-  const step = maxV <= 24 ? 6 : maxV <= 48 ? 12 : maxV <= 96 ? 24 : 48;
-  const top = Math.max(step, Math.ceil(maxV / step) * step);
-  const padL = 34, padR = 4, padT = 22, padB = 40;
-  const pw = W - padL - padR, ph = Ht - padT - padB, band = pw / cols.length, bw = Math.max(4, Math.min(24, band - 6));
+  const rows = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const d = addDays(today, -i), k = dayKey(d), h = health && health.days[k], fz = fastByDay.get(k);
+    rows.push({ d, k, fast: fz ? fz.v : null, live: !!(fz && fz.live), steps: h ? h.steps : null, kcal: h ? h.kcalIn : null });
+  }
+  return rows;
+}
+const nf = new Intl.NumberFormat('en-GB');
+/** Axis ticks: one style per axis, compact (5k, 10k) only when the axis reaches 10,000. */
+const compact = (v, top) => (top >= 10000 && v ? `${+(v / 1000).toFixed(1)}k` : nf.format(v));
+function niceStep(max) {
+  const raw = max / 3, p = 10 ** Math.floor(Math.log10(raw || 1));
+  for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= raw) return m * p;
+  return 10 * p;
+}
+const hourStep = max => (max <= 24 ? 6 : max <= 48 ? 12 : max <= 96 ? 24 : 48);
+
+/** Single-series column chart with an optional dashed reference line and a per-bar tooltip. */
+function drawBars(box, o) {
+  if (!box || !box.clientWidth) return;
+  const W = box.clientWidth, Ht = box.clientHeight || 180, n = o.rows.length;
+  const vals = o.rows.map(o.get);
+  const maxV = Math.max(o.ref ? o.ref.v : 0, ...vals.map(v => v || 0), 1);
+  const step = (o.step || niceStep)(maxV), top = Math.max(step, Math.ceil(maxV / step) * step);
+  const padL = 40, padR = 4, padT = 22, padB = n > 14 ? 24 : 40;
+  const pw = W - padL - padR, ph = Ht - padT - padB, band = pw / n;
+  const bw = Math.max(3, Math.min(24, band - (band > 14 ? 6 : 2)));
   const y = v => padT + ph * (1 - v / top);
-  let svg = `<svg viewBox="0 0 ${W} ${Ht}" width="${W}" height="${Ht}" role="img" aria-label="Longest fast that ended each day, last 14 days">`;
+  let svg = `<svg viewBox="0 0 ${W} ${Ht}" width="${W}" height="${Ht}" role="img" aria-label="${o.title}">`;
   for (let t = 0; t <= top; t += step) {
     svg += `<line class="c-grid" x1="${padL}" x2="${W - padR}" y1="${y(t)}" y2="${y(t)}"/>`;
-    svg += `<text class="c-axis" x="${padL - 8}" y="${y(t)}" dy="0.32em" text-anchor="end">${t}h</text>`;
+    svg += `<text class="c-axis" x="${padL - 8}" y="${y(t)}" dy="0.32em" text-anchor="end">${o.axis(t, top)}</text>`;
   }
-  cols.forEach((c, i) => {
-    const x = padL + band * i + (band - bw) / 2, cx = padL + band * i + band / 2, isToday = i === cols.length - 1;
-    if (c.v > 0) svg += `<path class="c-bar${c.live ? ' live' : ''}" data-i="${i}" d="${barPath(x, y(0), bw, y(0) - y(c.v), 4)}"/>`;
-    svg += `<text class="c-axis${isToday ? ' today' : ''}" x="${cx}" y="${Ht - padB + 17}" text-anchor="middle">${dfWdNarrow.format(c.d)}</text>`;
-    svg += `<text class="c-axis${isToday ? ' today' : ''}" x="${cx}" y="${Ht - padB + 32}" text-anchor="middle">${new Date(c.d).getDate()}</text>`;
+  o.rows.forEach((r, i) => {
+    const v = vals[i], x = padL + band * i + (band - bw) / 2, cx = padL + band * i + band / 2, isToday = i === n - 1;
+    if (v > 0) svg += `<path class="c-bar ${o.cls}${o.live && o.live(r) ? ' live' : ''}" data-i="${i}" d="${barPath(x, y(0), bw, y(0) - y(v), Math.min(4, bw / 2))}"/>`;
+    const cl = `c-axis${isToday ? ' today' : ''}`;
+    if (n <= 14) {
+      svg += `<text class="${cl}" x="${cx}" y="${Ht - padB + 17}" text-anchor="middle">${dfWdNarrow.format(r.d)}</text>`;
+      svg += `<text class="${cl}" x="${cx}" y="${Ht - padB + 32}" text-anchor="middle">${new Date(r.d).getDate()}</text>`;
+    } else if ((n - 1 - i) % 5 === 0) {
+      svg += `<text class="${cl}" x="${cx}" y="${Ht - padB + 17}" text-anchor="middle">${new Date(r.d).getDate()}</text>`;
+    }
   });
-  svg += `<line class="c-ref" x1="${padL}" x2="${W - padR}" y1="${y(X)}" y2="${y(X)}"/>`;
-  svg += `<text class="c-ref-label" x="${W - padR}" y="${y(X) - 7}" text-anchor="end">Streak threshold ${fmtHours(X)}</text>`;
-  cols.forEach((c, i) => {
-    const desc = `${dfDay.format(c.d)}: ${c.v ? fmtDur(c.v * H) + (c.live ? ' so far' : '') : 'no fast'}`;
-    svg += `<rect class="c-hit" data-i="${i}" x="${padL + band * i}" y="${padT}" width="${band}" height="${ph + padB}" tabindex="0" role="img" aria-label="${desc}"/>`;
+  if (o.ref && o.ref.v > 0) {
+    svg += `<line class="c-ref" x1="${padL}" x2="${W - padR}" y1="${y(o.ref.v)}" y2="${y(o.ref.v)}"/>`;
+    svg += `<text class="c-ref-label" x="${W - padR}" y="${y(o.ref.v) - 7}" text-anchor="end">${o.ref.label}</text>`;
+  }
+  o.rows.forEach((r, i) => {
+    const v = vals[i];
+    svg += `<rect class="c-hit" data-i="${i}" x="${padL + band * i}" y="${padT}" width="${band}" height="${ph + padB}" tabindex="0" role="img" aria-label="${dfDay.format(r.d)}: ${v ? o.fmt(v) : o.empty}"/>`;
   });
   svg += '</svg><div class="tip" aria-hidden="true"></div>';
   box.innerHTML = svg;
 
   const tip = $('.tip', box);
   const show = i => {
-    const c = cols[i];
-    const note = c.live ? 'In progress' : c.v >= X ? 'Reached the threshold' : c.v ? 'Below the threshold' : '';
-    tip.replaceChildren(el('strong', {}, c.v ? fmtDur(c.v * H) : 'No fast'), el('span', {}, dfDay.format(c.d)), note ? el('span', {}, note) : '');
+    const r = o.rows[i], v = vals[i], note = o.note ? o.note(r, v) : '';
+    tip.replaceChildren(el('strong', {}, v ? o.fmt(v) : o.empty), el('span', {}, dfDay.format(r.d)), note ? el('span', {}, note) : '');
     tip.style.left = clamp(padL + band * i + band / 2, 70, W - 70) + 'px';
-    tip.style.top = (c.v ? y(c.v) : y(0)) - 10 + 'px';
+    tip.style.top = (v ? y(v) : y(0)) - 10 + 'px';
     tip.classList.add('show');
     $$('.c-bar', box).forEach(b => b.classList.toggle('hover', b.dataset.i === String(i)));
   };
   const hide = () => { tip.classList.remove('show'); $$('.c-bar', box).forEach(b => b.classList.remove('hover')); };
-  $$('.c-hit', box).forEach(r => {
-    const i = +r.dataset.i;
-    r.addEventListener('pointerenter', () => show(i));
-    r.addEventListener('pointerdown', () => show(i));
-    r.addEventListener('focus', () => show(i));
-    r.addEventListener('blur', hide);
+  $$('.c-hit', box).forEach(rc => {
+    const i = +rc.dataset.i;
+    rc.addEventListener('pointerenter', () => show(i));
+    rc.addEventListener('pointerdown', () => show(i));
+    rc.addEventListener('focus', () => show(i));
+    rc.addEventListener('blur', hide);
   });
-  box.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') hide(); });
+  box.onpointerleave = e => { if (e.pointerType !== 'touch') hide(); };
   box._hide = hide;
+}
+
+function fastChart(box, rows) {
+  const X = data.settings.streakHours;
+  drawBars(box, {
+    rows, cls: 'fast', get: r => r.fast, live: r => r.live, step: hourStep,
+    title: 'Longest fast that ended each day', axis: t => `${t}h`, fmt: v => fmtDur(v * H), empty: 'No fast',
+    ref: { v: X, label: `Streak threshold ${fmtHours(X)}` },
+    note: (r, v) => (r.live ? 'In progress' : v >= X ? 'Reached the threshold' : v ? 'Below the threshold' : ''),
+  });
+}
+function renderChart() { fastChart($('#chart'), dayRows(14)); }
+
+function renderDashboard() {
+  const n = prefs.dashRange === 30 ? 30 : 7, st = data.settings, rows = dayRows(n), today = rows[n - 1];
+  $$('[data-range]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.range === n)));
+  const avg = get => { const v = rows.map(get).filter(x => x != null && x > 0); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const s = streakInfo(), f = activeFast();
+  const tile = (ic, cls, label, value, unit, sub, extra) => el('div', { class: 'tile dash-tile' },
+    el('div', { class: 'tile-top' }, el('span', { class: `tile-icon ${cls}`, html: icon(ic) }), el('span', { class: 'tile-label' }, label)),
+    el('div', { class: 'tile-value' }, String(value), unit ? el('span', { class: 'tile-unit' }, unit) : null),
+    sub ? el('div', { class: 'tile-sub' }, sub) : null,
+    extra ? el('div', { class: 'tile-sub' }, extra) : null);
+  const aFast = avg(r => r.fast), aSteps = avg(r => r.steps), aKcal = avg(r => r.kcal);
+  const fastNow = f ? fmtDur(Date.now() - f.start) : today.fast ? fmtDur(today.fast * H) : '–';
+  const fastSub = f ? `In progress, goal ${fmtHours(f.goal)}` : today.fast ? 'Ended today' : 'No fast ended today';
+  $('#dashTiles').replaceChildren(
+    tile('timer', 'fast', f ? 'Fasting now' : 'Fasting today', fastNow, '', fastSub, aFast ? `${n}-day average ${fmtDur(aFast * H)}` : null),
+    tile('footprints', 'steps', 'Steps today', today.steps != null ? nf.format(today.steps) : '–', '',
+      st.stepsGoal ? (today.steps != null ? `${Math.floor((today.steps / st.stepsGoal) * 100)}% of ${nf.format(st.stepsGoal)}` : `Goal ${nf.format(st.stepsGoal)}`) : null,
+      aSteps ? `${n}-day average ${nf.format(Math.round(aSteps))}` : null),
+    tile('utensils', 'food', 'Calories eaten today', today.kcal != null ? nf.format(today.kcal) : '–', today.kcal != null ? 'kcal' : '',
+      st.kcalTarget ? (today.kcal != null ? `${Math.floor((today.kcal / st.kcalTarget) * 100)}% of ${nf.format(st.kcalTarget)} target` : `Target ${nf.format(st.kcalTarget)}`) : null,
+      aKcal ? `${n}-day average ${nf.format(Math.round(aKcal))} kcal` : null),
+    tile('flame', 'fast', 'Streak', s.cur, s.cur === 1 ? 'day' : 'days', `Best ${s.best} ${s.best === 1 ? 'day' : 'days'}`, null),
+  );
+  const src = $('#dashSource');
+  src.textContent = health
+    ? `Steps and calories from Samsung Health, updated ${ago(health.updatedAt)}.`
+    : 'Steps and calories appear here once the phone app is connected (Settings → Steps & calories).';
+  $('#dashConnect').hidden = !!health;
+  fastChart($('#chartFast'), rows);
+  drawBars($('#chartSteps'), {
+    rows, cls: 'steps', get: r => r.steps, title: 'Steps per day', axis: compact, fmt: v => `${nf.format(v)} steps`, empty: 'No steps recorded',
+    ref: st.stepsGoal ? { v: st.stepsGoal, label: `Goal ${nf.format(st.stepsGoal)}` } : null,
+    note: (r, v) => (st.stepsGoal && v ? `${Math.floor((v / st.stepsGoal) * 100)}% of goal` : ''),
+  });
+  drawBars($('#chartFood'), {
+    rows, cls: 'food', get: r => r.kcal, title: 'Calories eaten per day', axis: compact, fmt: v => `${nf.format(v)} kcal`, empty: 'No food logged',
+    ref: st.kcalTarget ? { v: st.kcalTarget, label: `Target ${nf.format(st.kcalTarget)}` } : null,
+    note: (r, v) => (st.kcalTarget && v ? `${v > st.kcalTarget ? nf.format(v - st.kcalTarget) + ' over' : nf.format(st.kcalTarget - v) + ' under'} target` : ''),
+  });
+  const cell = v => el('td', {}, v);
+  $('#dashTable').replaceChildren(el('table', { class: 'dtable' },
+    el('thead', {}, el('tr', {}, el('th', {}, 'Day'), el('th', {}, 'Fasting'), el('th', {}, 'Steps'), el('th', {}, 'Calories eaten'))),
+    el('tbody', {}, [...rows].reverse().map(r => el('tr', {},
+      el('th', { scope: 'row' }, dfDay.format(r.d)),
+      cell(r.fast ? fmtDur(r.fast * H) + (r.live ? ' so far' : '') : '–'),
+      cell(r.steps != null ? nf.format(r.steps) : '–'),
+      cell(r.kcal != null ? `${nf.format(r.kcal)} kcal` : '–'))))));
+}
+
+function healthSetupLink() {
+  const d = encodeURIComponent(b64encode(JSON.stringify({ t: sync.token, r: sync.repo })));
+  return `intent://setup?d=${d}#Intent;scheme=fastinghealth;package=${COMPANION_PKG};S.browser_fallback_url=${encodeURIComponent(APK_URL)};end`;
+}
+function renderHealthSettings() {
+  const line = $('#healthLine');
+  if (!line) return;
+  const a = document.activeElement;
+  if ($('#stepsGoalInput') !== a) $('#stepsGoalInput').value = data.settings.stepsGoal;
+  if ($('#kcalTargetInput') !== a) $('#kcalTargetInput').value = data.settings.kcalTarget;
+  const on = !!health;
+  line.dataset.state = on ? 'ok' : 'off';
+  line.innerHTML = icon(on ? 'cloud-check' : 'cloud-off');
+  line.append(el('span', {}, on ? `Connected. Last update from your phone ${ago(health.updatedAt)}.` : 'Not connected yet.'));
+  const android = /Android/i.test(navigator.userAgent);
+  const btn = $('#connectHealthBtn');
+  btn.hidden = !android || !syncReady();
+  if (!btn.hidden) btn.href = healthSetupLink();
+  $('#connectHint').textContent = !syncReady() ? 'Turn on sync above first.'
+    : android ? 'Opens the phone app with everything filled in.' : 'Do this step on your phone, in the Fasting app.';
+}
+async function pullHealth() {
+  const res = await gh('GET', `/repos/${sync.repo}/contents/${HEALTH_PATH}?t=${Date.now()}`);
+  if (res.status === 404) {
+    if (health) { health = null; localStorage.removeItem(HEALTH_KEY); renderHealthViews(); }
+    return;
+  }
+  if (!res.ok) return; // keep the last copy
+  const j = await res.json();
+  let h = null;
+  try { h = sanitizeHealth(JSON.parse(b64decode(j.content || ''))); } catch { /* ignore a broken file */ }
+  if (!h) return;
+  const changed = !health || health.updatedAt !== h.updatedAt;
+  health = h;
+  saveJSON(HEALTH_KEY, h);
+  if (changed) renderHealthViews();
+}
+function renderHealthViews() {
+  if (prefs.view === 'dashboard') renderDashboard();
+  if (prefs.view === 'settings') renderHealthSettings();
 }
 
 function renderSettings() {
@@ -447,6 +594,7 @@ function renderSettings() {
   for (const id of ['#syncNowBtn', '#disconnectBtn', '#copyLinkBtn']) $(id).hidden = !sync.token;
   renderSyncStatus();
   renderAlerts();
+  renderHealthSettings();
 }
 
 const SYNC_UI = {
@@ -483,6 +631,7 @@ function renderAll() {
   renderStreak();
   renderRecent();
   if (prefs.view === 'history') renderHistory();
+  if (prefs.view === 'dashboard') renderDashboard();
   if (prefs.view === 'settings') renderSettings();
   renderSyncStatus();
 }
@@ -494,6 +643,7 @@ function go(view) {
   document.body.dataset.view = view;
   $$('.nav-btn, .tab-btn').forEach(b => b.setAttribute('aria-current', b.dataset.nav === view ? 'page' : 'false'));
   if (view === 'history') renderHistory();
+  if (view === 'dashboard') renderDashboard();
   if (view === 'settings') renderSettings();
   window.scrollTo(0, 0);
 }
@@ -758,6 +908,7 @@ async function syncNow({ manual = false } = {}) {
     sync.lastError = '';
     saveSync();
     setSyncState('ok');
+    pullHealth().catch(() => { /* steps/calories are optional */ });
     return true;
   } catch (e) {
     sync.lastError = e.message || String(e);
@@ -969,6 +1120,16 @@ function bind() {
   });
   hoursSetting('#defaultGoalInput', 'defaultGoal');
   hoursSetting('#streakInput', 'streakHours');
+  const intSetting = (sel, key, max, what) => $(sel).addEventListener('change', e => {
+    const v = Math.round(parseFloat(e.target.value));
+    if (!(v >= 0 && v <= max)) { toast(`Enter a ${what} between 0 and ${nf.format(max)}`); renderHealthSettings(); return; }
+    setSettings({ [key]: v });
+    toast('Saved');
+  });
+  intSetting('#stepsGoalInput', 'stepsGoal', 100000, 'steps goal');
+  intSetting('#kcalTargetInput', 'kcalTarget', 10000, 'calorie target');
+  $$('[data-range]').forEach(b => b.addEventListener('click', () => { prefs.dashRange = +b.dataset.range; savePrefs(); renderDashboard(); }));
+  $('#apkLink').href = APK_URL;
 
   $('#syncForm').addEventListener('submit', async e => {
     e.preventDefault();
@@ -1004,7 +1165,7 @@ function bind() {
   });
 
   dlg().addEventListener('click', e => { if (e.target === dlg()) closeModal(); });
-  document.addEventListener('pointerdown', e => { const box = $('#chart'); if (box._hide && !box.contains(e.target)) box._hide(); });
+  document.addEventListener('pointerdown', e => { $$('.chart-box').forEach(box => { if (box._hide && !box.contains(e.target)) box._hide(); }); });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') { renderAll(); scheduleSync(200); }
   });
@@ -1017,10 +1178,14 @@ function bind() {
     if (e.key === SYNC_KEY) { sync = Object.assign(sync, loadJSON(SYNC_KEY)); renderSyncStatus(); }
   });
   let resizeRaf = 0;
-  new ResizeObserver(() => {
+  const ro = new ResizeObserver(() => {
     cancelAnimationFrame(resizeRaf);
-    resizeRaf = requestAnimationFrame(() => { if (prefs.view === 'history') renderChart(); });
-  }).observe($('#chart'));
+    resizeRaf = requestAnimationFrame(() => {
+      if (prefs.view === 'history') renderChart();
+      if (prefs.view === 'dashboard') renderDashboard();
+    });
+  });
+  $$('.chart-box').forEach(b => ro.observe(b));
   setInterval(() => { if (document.visibilityState === 'visible') scheduleSync(0); }, 3 * 60e3);
 }
 
@@ -1028,7 +1193,7 @@ function startClock() {
   let n = 0;
   const loop = () => {
     tick();
-    if (++n % 30 === 0) { renderSyncStatus(); renderStreak(); }
+    if (++n % 30 === 0) { renderSyncStatus(); renderStreak(); if (prefs.view === 'dashboard' && activeFast()) renderDashboard(); }
     setTimeout(loop, 1005 - (Date.now() % 1000));
   };
   loop();
@@ -1051,7 +1216,7 @@ function init() {
 }
 
 // Small hook for automated tests; changes nothing on its own.
-window.__fasting = { syncNow, getData: () => data, getSync: () => sync };
+window.__fasting = { syncNow, getData: () => data, getSync: () => sync, getHealth: () => health };
 
 init();
 })();

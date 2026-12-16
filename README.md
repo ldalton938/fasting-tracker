@@ -44,6 +44,19 @@ It reads the data repo and sends a Web Push notification to every device that tu
 - Manual test: Actions → Fasting alerts → Run workflow → tick "Send a test alert".
 - The job never fails on purpose (a failing schedule would email every 5 minutes). Problems show as annotations on the run.
 
+## Steps & calories (Samsung Health)
+
+`android/` is a small companion app, **Fasting Health Sync**. It reads daily steps and calories eaten from
+Android's Health Connect, where Samsung Health shares them, and merges the daily totals into `health.json` in the
+data repo about every 30 minutes (WorkManager, background reading permission). The web app reads that file
+for the **Dashboard** tab.
+
+- Install: download the APK from the latest release, then in the Fasting app on the phone go to Settings → Steps & calories → Connect.
+  That opens the companion app through `fastinghealth://setup?d=…` with the token filled in.
+- Build: `cd android && JAVA_HOME=<jdk 17+> ./gradlew assembleRelease`. It's signed with this machine's debug key, so
+  keep `~/.android/debug.keystore`, or later updates won't install over the existing app.
+- If Health Connect gives no step total (apps outside its priority list), the app adds up raw step records per source instead.
+
 ## Files
 
 `index.html`, `style.css`, `app.js` (all logic), `sw.js` (offline cache + notifications), `manifest.webmanifest`, `icons/`,

@@ -35,6 +35,7 @@
     </div>
     <nav class="side-nav" aria-label="Main">
       <button class="nav-btn" type="button" data-nav="timer"><i data-i="timer"></i><span>Timer</span></button>
+      <button class="nav-btn" type="button" data-nav="dashboard"><i data-i="chart"></i><span>Dashboard</span></button>
       <button class="nav-btn" type="button" data-nav="history"><i data-i="history"></i><span>History</span></button>
       <button class="nav-btn" type="button" data-nav="settings"><i data-i="settings"></i><span>Settings</span></button>
     </nav>
@@ -118,6 +119,44 @@
       </div>
     </section>
 
+    <!-- DASHBOARD -->
+    <section class="view" id="view-dashboard" aria-labelledby="h-dash">
+      <div class="view-head">
+        <h1 class="view-title" id="h-dash">Dashboard</h1>
+        <div class="seg seg-sm" role="group" aria-label="Range">
+          <button type="button" data-range="7">7 days</button>
+          <button type="button" data-range="30">30 days</button>
+        </div>
+      </div>
+      <p class="muted small dash-source" id="dashSource"></p>
+      <div class="tiles dash-tiles" id="dashTiles"></div>
+      <div class="card connect-card" id="dashConnect" hidden>
+        <div>
+          <h2>Add steps and calories</h2>
+          <p class="muted small">Connect Samsung Health with the small Android companion app. It takes about a minute.</p>
+        </div>
+        <button class="btn btn-primary btn-sm" type="button" data-nav="settings">Set it up</button>
+      </div>
+      <div class="dash-charts">
+        <div class="card chart-card">
+          <div class="card-head"><h2><span class="key fast"></span>Fasting</h2><span class="muted small">Longest fast per day</span></div>
+          <div class="chart-box dash-chart" id="chartFast"></div>
+        </div>
+        <div class="card chart-card">
+          <div class="card-head"><h2><span class="key steps"></span>Steps</h2><span class="muted small">Per day</span></div>
+          <div class="chart-box dash-chart" id="chartSteps"></div>
+        </div>
+        <div class="card chart-card">
+          <div class="card-head"><h2><span class="key food"></span>Calories eaten</h2><span class="muted small">Logged food, per day</span></div>
+          <div class="chart-box dash-chart" id="chartFood"></div>
+        </div>
+      </div>
+      <details class="card table-card">
+        <summary>Show as a table</summary>
+        <div class="table-wrap" id="dashTable"></div>
+      </details>
+    </section>
+
     <!-- HISTORY -->
     <section class="view" id="view-history" aria-labelledby="h-history">
       <div class="view-head">
@@ -193,6 +232,25 @@
           </details>
         </div>
 
+        <div class="card" id="healthCard">
+          <h2>Steps &amp; calories</h2>
+          <p class="sync-line" id="healthLine"></p>
+          <p class="muted small">Samsung Health shares your steps and logged food with Android's Health Connect. The companion app <strong>Fasting Health Sync</strong> reads the daily totals there and saves them to your data repository about every 30 minutes, for the Dashboard.</p>
+          <ol class="setup-steps">
+            <li><a class="btn btn-ghost btn-sm" id="apkLink" href="#"><i data-i="download"></i>Download the Android app</a><span class="muted small">Install it. Android asks once to allow installs from Chrome.</span></li>
+            <li><a class="btn btn-primary btn-sm" id="connectHealthBtn" href="#">Connect it</a><span class="muted small" id="connectHint"></span></li>
+            <li><span class="muted small">In the app, tap <em>Allow access in Health Connect</em> and <em>Allow running in the background</em>.</span></li>
+          </ol>
+          <label class="setting">
+            <div><div class="setting-name">Daily steps goal</div><div class="setting-desc">Shown as a line on the steps chart. 0 hides it.</div></div>
+            <span class="num-input"><input type="number" id="stepsGoalInput" min="0" max="100000" step="500" inputmode="numeric"></span>
+          </label>
+          <label class="setting">
+            <div><div class="setting-name">Daily calorie target</div><div class="setting-desc">Shown as a line on the calories chart. 0 hides it.</div></div>
+            <span class="num-input"><input type="number" id="kcalTargetInput" min="0" max="10000" step="50" inputmode="numeric"><span>kcal</span></span>
+          </label>
+        </div>
+
         <div class="card">
           <h2>Alerts</h2>
           <p class="sync-line" id="alertLine"></p>
@@ -222,6 +280,7 @@
 
   <nav class="tabbar" aria-label="Main">
     <button class="tab-btn" type="button" data-nav="timer"><i data-i="timer"></i><span>Timer</span></button>
+    <button class="tab-btn" type="button" data-nav="dashboard"><i data-i="chart"></i><span>Dashboard</span></button>
     <button class="tab-btn" type="button" data-nav="history"><i data-i="history"></i><span>History</span></button>
     <button class="tab-btn" type="button" data-nav="settings"><i data-i="settings"></i><span>Settings</span></button>
   </nav>
