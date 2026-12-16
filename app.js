@@ -5,7 +5,7 @@
 
 const H = 3600e3, MIN = 60e3, DAY = 864e5;
 const DATA_KEY = 'ft.data.v1', PREFS_KEY = 'ft.prefs.v1', SYNC_KEY = 'ft.sync.v1';
-const DEFAULT_REPO = 'moviemakerjapann-bit/fasting-data';
+const DEFAULT_REPO = 'ldalton938/fasting-data';
 const DEFAULT_PATH = 'fasting-data.json';
 const GOAL_PRESETS = [12, 14, 16, 18, 20, 24, 36, 48];
 const SUBS_PATH = 'push-subscriptions.json';
@@ -16,7 +16,7 @@ const VIEWS = ['dashboard', 'timer', 'workouts', 'settings', 'history', 'calorie
 const DETAIL_VIEWS = ['history', 'calories', 'steps', 'weight', 'workout']; // opened from a card or button, not in the menu
 const WORKOUTS_KEY = 'ft.workouts.v1', WORKOUTS_PATH = 'workouts.json', DRAFT_KEY = 'ft.wdraft.v1';
 const HEALTH_KEY = 'ft.health.v1', HEALTH_PATH = 'health.json';
-const APK_URL = 'https://github.com/moviemakerjapann-bit/fasting-tracker/releases/latest/download/fasting-health-sync.apk';
+const APK_URL = 'https://github.com/ldalton938/fasting-tracker/releases/latest/download/fasting-health-sync.apk';
 const COMPANION_PKG = 'app.fasting.healthsync';
 
 const $ = (s, r = document) => r.querySelector(s);

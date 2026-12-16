@@ -7,7 +7,8 @@ class Config(ctx: Context) {
     private val p = ctx.getSharedPreferences("sync", Context.MODE_PRIVATE)
 
     var repo: String
-        get() = p.getString("repo", DEFAULT_REPO)!!
+        // The GitHub account was renamed (moviemakerjapann-bit -> ldalton938); fix repos saved under the old name.
+        get() = p.getString("repo", DEFAULT_REPO)!!.replace(Regex("^moviemakerjapann-bit/"), "ldalton938/")
         set(v) = p.edit().putString("repo", v).apply()
     var path: String
         get() = p.getString("path", DEFAULT_PATH)!!
@@ -36,8 +37,8 @@ class Config(ctx: Context) {
 
     companion object {
         const val API = "https://api.github.com"
-        const val DEFAULT_REPO = "moviemakerjapann-bit/fasting-data"
+        const val DEFAULT_REPO = "ldalton938/fasting-data"
         const val DEFAULT_PATH = "health.json"
-        const val APP_URL = "https://moviemakerjapann-bit.github.io/fasting-tracker/"
+        const val APP_URL = "https://ldalton938.github.io/fasting-tracker/"
     }
 }

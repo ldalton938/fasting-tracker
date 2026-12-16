@@ -32,8 +32,8 @@ jobs:
         run: node alerts/check.mjs
         env:
           DATA_TOKEN: ${{ secrets.DATA_TOKEN }}
-          DATA_REPO: moviemakerjapann-bit/fasting-data
-          APP_URL: https://moviemakerjapann-bit.github.io/fasting-tracker/
+          DATA_REPO: ldalton938/fasting-data
+          APP_URL: https://ldalton938.github.io/fasting-tracker/
           VAPID_PUBLIC_KEY: BPch2AUs2kXtXiOvPwcf6M4md49a9e9ZiMIj1GI1wf3-R8qWw5Kp7t1sFiXVfWb-GNMB9pF75U0nZib1QzQ773U
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           TEST_ALERT: ${{ inputs.test }}
