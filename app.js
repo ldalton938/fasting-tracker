@@ -12,8 +12,9 @@ const SUBS_PATH = 'push-subscriptions.json';
 // Public half of the key the alert job signs notifications with (the private half is a repo secret).
 const VAPID_PUBLIC = 'BPch2AUs2kXtXiOvPwcf6M4md49a9e9ZiMIj1GI1wf3-R8qWw5Kp7t1sFiXVfWb-GNMB9pF75U0nZib1QzQ773U';
 const RING_C = 2 * Math.PI * 104;
-const VIEWS = ['dashboard', 'timer', 'settings', 'history', 'calories', 'steps', 'weight'];
-const DETAIL_VIEWS = ['history', 'calories', 'steps', 'weight']; // opened from the Dashboard cards, not in the menu
+const VIEWS = ['dashboard', 'timer', 'workouts', 'settings', 'history', 'calories', 'steps', 'weight', 'workout'];
+const DETAIL_VIEWS = ['history', 'calories', 'steps', 'weight', 'workout']; // opened from a card or button, not in the menu
+const WORKOUTS_KEY = 'ft.workouts.v1', WORKOUTS_PATH = 'workouts.json', DRAFT_KEY = 'ft.wdraft.v1';
 const HEALTH_KEY = 'ft.health.v1', HEALTH_PATH = 'health.json';
 const APK_URL = 'https://github.com/moviemakerjapann-bit/fasting-tracker/releases/latest/download/fasting-health-sync.apk';
 const COMPANION_PKG = 'app.fasting.healthsync';
@@ -46,6 +47,8 @@ const ICONS = {
   'chevron-left': '<path d="m15 18-6-6 6-6"/>',
   'chevron-right': '<path d="m9 18 6-6-6-6"/>',
   scale: '<path d="M6 3h12l3 18H3z"/><path d="M9.5 8.5a3.5 3.5 0 0 1 5 0"/><path d="m12 9 1.5-1.5"/>',
+  dumbbell: '<path d="M14.4 14.4 9.6 9.6"/><path d="M18.66 21.49a2 2 0 1 1-2.83-2.83l-1.77 1.77a2 2 0 1 1-2.83-2.83l6.36-6.36a2 2 0 1 1 2.83 2.83l-1.77 1.77a2 2 0 1 1 2.83 2.83z"/><path d="m21.5 21.5-1.4-1.4"/><path d="M3.9 3.9 2.5 2.5"/><path d="M6.4 12.77a2 2 0 1 1-2.83-2.83l1.77-1.77a2 2 0 1 1-2.83-2.83l2.83-2.83a2 2 0 1 1 2.83 2.83l1.77-1.77a2 2 0 1 1 2.83 2.83z"/>',
+  minus: '<path d="M5 12h14"/>',
   chart: '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
   footprints: '<path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/><path d="M16 17h4"/><path d="M4 13h4"/>',
   utensils: '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>',
@@ -139,7 +142,8 @@ function mergeData(a, b) {
 let data = sanitizeData(loadJSON(DATA_KEY)) || emptyData();
 let prefs = Object.assign({ theme: 'auto', display: 'elapsed', view: 'dashboard', deviceId: '', dashRange: 7 }, loadJSON(PREFS_KEY));
 prefs.periods = Object.assign({ calories: 'day', steps: 'week', weight: 'month' }, prefs.periods);
-if (DETAIL_VIEWS.includes(prefs.view)) prefs.view = 'dashboard'; // detail screens open from the Dashboard
+const resumeWorkout = prefs.view === 'workout'; // reopen an unfinished workout after Android closed the app
+if (DETAIL_VIEWS.includes(prefs.view)) prefs.view = resumeWorkout ? 'workouts' : 'dashboard';
 const anchors = { calories: Date.now(), steps: Date.now(), weight: Date.now() };
 let detailFrom = 'dashboard';
 let sync = Object.assign({ apiBase: 'https://api.github.com', repo: DEFAULT_REPO, path: DEFAULT_PATH, token: '', lastSyncAt: 0, lastError: '' }, loadJSON(SYNC_KEY));
@@ -165,7 +169,80 @@ function sanitizeHealth(raw) {
 }
 let health = sanitizeHealth(loadJSON(HEALTH_KEY));
 
+/* Workouts: one pull, one push and one leg exercise (or two abs and one leg), sets of reps (planks: seconds). */
+const EXERCISES = {
+  pull: [['pull-classic', 'Classic pull-ups, legs straight'], ['pull-c2b', 'Chest-to-bar pull-ups, legs bent'],
+    ['pull-wide', 'Wide-grip pull-ups, legs straight'], ['pull-ringrow', 'Incline ring rows']],
+  push: [['push-classic', 'Classic push-ups'], ['push-parallette', 'Small parallette push-ups'], ['push-deficit-flat', 'Flat deficit push-ups'],
+    ['push-deficit-incline', 'Incline deficit push-ups'], ['push-dips', 'Dips'], ['push-deficit-decline', 'Decline deficit push-ups'],
+    ['push-deficit-pike', 'Deficit pike push-ups']],
+  legs: [['legs-squat', 'Squats'], ['legs-reverse-lunge', 'Reverse lunges'], ['legs-hindu', 'Hindu squats'],
+    ['legs-bulgarian', 'Bulgarian split squats'], ['legs-heel-elevated', 'Heel-elevated squats']],
+  abs: [['abs-incline-obliques', 'Incline obliques'], ['abs-t2b', 'Toes to bar'], ['abs-knee-raises', 'Knee raises'],
+    ['abs-lsit', 'L-sits'], ['abs-plank', 'Planks']],
+};
+const TIMED = new Set(['abs-plank']);
+const EX_NAME = Object.fromEntries(Object.values(EXERCISES).flat());
+const SLOTS = { standard: ['pull', 'push', 'legs'], abs: ['abs', 'abs', 'legs'] };
+const SLOT_NAME = { pull: 'Pull', push: 'Push', legs: 'Legs', abs: 'Abs' };
+const TYPE_NAME = { standard: 'Pull · Push · Legs', abs: 'Abs · Legs' };
+
+function sanitizeExercise(e) {
+  if (!e || typeof e !== 'object' || typeof e.key !== 'string' || !e.key) return null;
+  return {
+    slot: ['pull', 'push', 'legs', 'abs'].includes(e.slot) ? e.slot : 'legs',
+    key: e.key,
+    vestKg: Math.max(0, Math.round((num(e.vestKg) ?? 0) * 10) / 10),
+    sets: (Array.isArray(e.sets) ? e.sets : []).map(num).filter(v => v != null && v > 0).map(Math.round).slice(0, 30),
+  };
+}
+function sanitizeWorkout(w) {
+  if (!w || typeof w !== 'object' || typeof w.id !== 'string' || !w.id) return null;
+  const date = num(w.date);
+  if (date == null) return null;
+  const out = {
+    id: w.id, date, type: w.type === 'abs' ? 'abs' : 'standard', paused: w.paused === true,
+    note: typeof w.note === 'string' ? w.note.slice(0, 1000) : '',
+    exercises: (Array.isArray(w.exercises) ? w.exercises : []).map(sanitizeExercise).filter(Boolean).slice(0, 6),
+    updatedAt: num(w.updatedAt) ?? 0,
+  };
+  if (w.deleted) out.deleted = true;
+  return out;
+}
+function normalizeWorkouts(d) {
+  return {
+    version: 1,
+    workouts: d.workouts.map(w => {
+      const o = { id: w.id, date: w.date, type: w.type, paused: w.paused, note: w.note,
+        exercises: w.exercises.map(e => ({ slot: e.slot, key: e.key, vestKg: e.vestKg, sets: e.sets })), updatedAt: w.updatedAt };
+      if (w.deleted) o.deleted = true;
+      return o;
+    }).sort((a, b) => a.date - b.date || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+  };
+}
+function sanitizeWorkouts(raw) {
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.workouts)) return null;
+  return normalizeWorkouts({ workouts: raw.workouts.map(sanitizeWorkout).filter(Boolean) });
+}
+function mergeWorkouts(a, b) {
+  const byId = new Map(a.workouts.map(w => [w.id, w]));
+  for (const w of b.workouts) byId.set(w.id, byId.has(w.id) ? pickNewer(byId.get(w.id), w) : w);
+  return normalizeWorkouts({ workouts: [...byId.values()] });
+}
+let wdata = sanitizeWorkouts(loadJSON(WORKOUTS_KEY)) || { version: 1, workouts: [] };
+let draft = loadJSON(DRAFT_KEY);
+
 const saveData = () => saveJSON(DATA_KEY, data);
+const saveWorkouts = () => saveJSON(WORKOUTS_KEY, wdata);
+const saveDraft = () => saveJSON(DRAFT_KEY, draft);
+function commitWorkouts(fn) {
+  fn();
+  wdata = normalizeWorkouts(wdata);
+  saveWorkouts();
+  if (prefs.view === 'workouts') renderWorkouts();
+  scheduleSync();
+}
+const liveWorkouts = () => wdata.workouts.filter(w => !w.deleted).sort((a, b) => b.date - a.date);
 const savePrefs = () => saveJSON(PREFS_KEY, prefs);
 const saveSync = () => saveJSON(SYNC_KEY, sync);
 
@@ -687,6 +764,7 @@ function periodUI(view, first, lastFull) {
 }
 function renderDetail(view) {
   if (view === 'calories') renderCalories();
+  else if (view === 'workout') renderWorkoutEditor();
   else if (view === 'steps') renderSteps();
   else if (view === 'weight') renderWeight();
   else if (view === 'history') renderHistory();
@@ -999,7 +1077,8 @@ function renderAll() {
   renderStreak();
   renderRecent();
   if (prefs.view === 'dashboard') renderDashboard();
-  if (DETAIL_VIEWS.includes(prefs.view)) renderDetail(prefs.view);
+  if (prefs.view === 'workouts') renderWorkouts();
+  if (DETAIL_VIEWS.includes(prefs.view) && prefs.view !== 'workout') renderDetail(prefs.view); // never redraw a form being typed in
   if (prefs.view === 'settings') renderSettings();
   renderSyncStatus();
 }
@@ -1013,7 +1092,9 @@ function go(view) {
   document.body.dataset.view = view;
   const navView = detail ? detailFrom : view;
   $$('.nav-btn, .tab-btn').forEach(b => b.setAttribute('aria-current', b.dataset.nav === navView ? 'page' : 'false'));
-  $$('[data-back] span').forEach(sp => { sp.textContent = detailFrom === 'timer' ? 'IF' : 'Dashboard'; });
+  const backTo = { timer: 'IF', workouts: 'Workouts', settings: 'Settings' }[detailFrom] || 'Dashboard';
+  $$('[data-back] span').forEach(sp => { sp.textContent = backTo; });
+  if (view === 'workouts') renderWorkouts();
   if (view === 'dashboard') renderDashboard();
   if (detail) renderDetail(view);
   if (view === 'settings') renderSettings();
@@ -1225,8 +1306,13 @@ async function explain(res) {
   if (res.status === 404) return new SyncError('Repository not found, or the token has no access to it.');
   return new SyncError(`GitHub error ${res.status}${msg ? `: ${msg}` : ''}`);
 }
-async function ghRead() {
-  const res = await gh('GET', `/repos/${sync.repo}/contents/${encPath(sync.path)}?t=${Date.now()}`);
+/* Two synced files: the fasting data (alerts read it too) and workouts. Same read-merge-write cycle for both. */
+const DOCS = [
+  { path: () => sync.path, get: () => data, set: d => { data = d; saveData(); }, sanitize: sanitizeData, normalize, merge: mergeData, msg: 'Update', what: 'Fasting data' },
+  { path: () => WORKOUTS_PATH, get: () => wdata, set: d => { wdata = d; saveWorkouts(); }, sanitize: sanitizeWorkouts, normalize: normalizeWorkouts, merge: mergeWorkouts, msg: 'Workouts: update', what: 'workout data' },
+];
+async function ghRead(doc) {
+  const res = await gh('GET', `/repos/${sync.repo}/contents/${encPath(doc.path())}?t=${Date.now()}`);
   if (res.status === 404) {
     const repo = await gh('GET', `/repos/${sync.repo}`);
     if (!repo.ok) throw await explain(repo);
@@ -1235,13 +1321,13 @@ async function ghRead() {
   if (!res.ok) throw await explain(res);
   const j = await res.json();
   let remote = null;
-  try { remote = sanitizeData(JSON.parse(b64decode(j.content || ''))); } catch { /* invalid */ }
-  if (!remote) throw new SyncError(`${sync.path} in the repository isn't valid Fasting data, so it was left untouched.`);
+  try { remote = doc.sanitize(JSON.parse(b64decode(j.content || ''))); } catch { /* invalid */ }
+  if (!remote) throw new SyncError(`${doc.path()} in the repository isn't valid ${doc.what}, so it was left untouched.`);
   return { sha: j.sha, data: remote };
 }
-async function ghWrite(d, sha) {
-  const content = b64encode(JSON.stringify(normalize(d), null, 2) + '\n');
-  const res = await gh('PUT', `/repos/${sync.repo}/contents/${encPath(sync.path)}`, { message: `Update from ${deviceName()}`, content, ...(sha ? { sha } : {}) });
+async function ghWrite(doc, d, sha) {
+  const content = b64encode(JSON.stringify(doc.normalize(d), null, 2) + '\n');
+  const res = await gh('PUT', `/repos/${sync.repo}/contents/${encPath(doc.path())}`, { message: `${doc.msg} from ${deviceName()}`, content, ...(sha ? { sha } : {}) });
   if (res.ok) return true;
   if (res.status === 409) return false; // file changed since we read it
   if (res.status === 422) {
@@ -1251,6 +1337,18 @@ async function ghWrite(d, sha) {
     if (/sha/i.test(msg)) return false;
   }
   throw await explain(res);
+}
+async function syncDoc(doc) {
+  const same = (x, y) => JSON.stringify(doc.normalize(x)) === JSON.stringify(doc.normalize(y));
+  for (let attempt = 0; attempt < 5; attempt++) {
+    if (attempt) await sleep(700 * attempt);
+    const remote = await ghRead(doc);
+    const merged = remote ? doc.merge(doc.get(), remote.data) : doc.normalize(doc.get());
+    if (!same(merged, doc.get())) { doc.set(merged); renderAll(); }
+    if (remote && same(merged, remote.data)) return;
+    if (await ghWrite(doc, merged, remote && remote.sha)) return;
+  }
+  throw new SyncError('The file kept changing during sync. Try again.');
 }
 
 let syncBusy = false, syncQueued = false, syncTimer = 0;
@@ -1266,16 +1364,7 @@ async function syncNow({ manual = false } = {}) {
   syncBusy = true;
   setSyncState('syncing');
   try {
-    let done = false;
-    for (let attempt = 0; attempt < 5 && !done; attempt++) {
-      if (attempt) await sleep(700 * attempt);
-      const remote = await ghRead();
-      const merged = remote ? mergeData(data, remote.data) : normalize(data);
-      if (canon(merged) !== canon(data)) { data = merged; saveData(); renderAll(); }
-      if (remote && canon(merged) === canon(remote.data)) { done = true; break; }
-      done = await ghWrite(merged, remote && remote.sha);
-    }
-    if (!done) throw new SyncError('The file kept changing during sync. Try again.');
+    for (const doc of DOCS) await syncDoc(doc);
     sync.lastSyncAt = Date.now();
     sync.lastError = '';
     saveSync();
@@ -1436,9 +1525,160 @@ async function requestTestAlert() {
   } catch (e) { toast(e.message); }
 }
 
+/* ---------- workouts ---------- */
+const fmtSets = e => e.sets.map(v => (TIMED.has(e.key) ? `${v} s` : String(v))).join(' · ');
+function lastFor(key, excludeId) {
+  for (const w of liveWorkouts()) {
+    if (w.id === excludeId) continue;
+    const e = w.exercises.find(x => x.key === key);
+    if (e) return { w, e };
+  }
+  return null;
+}
+function newDraft(type) {
+  const last = liveWorkouts().find(w => w.type === type);
+  const exercises = SLOTS[type].map((slot, i) => {
+    const prev = last && last.exercises.filter(e => e.slot === slot)[slot === 'abs' ? i : 0];
+    const n = prev ? prev.sets.length : 3;
+    return { slot, key: prev ? prev.key : '', vestKg: prev && prev.vestKg ? String(prev.vestKg) : '', sets: Array(n).fill('') };
+  });
+  return { editId: null, date: Date.now(), type, paused: !!(last && last.paused), note: '', exercises };
+}
+function draftFrom(w) {
+  const exercises = SLOTS[w.type].map((slot, i) => {
+    const e = w.exercises.filter(x => x.slot === slot)[slot === 'abs' ? i : 0];
+    return e ? { slot, key: e.key, vestKg: e.vestKg ? String(e.vestKg) : '', sets: e.sets.map(String) } : { slot, key: '', vestKg: '', sets: ['', '', ''] };
+  });
+  return { editId: w.id, date: w.date, type: w.type, paused: w.paused, note: w.note, exercises };
+}
+function openWorkout(w) {
+  if (w) draft = draftFrom(w);
+  else if (!draft || draft.editId) draft = newDraft(liveWorkouts()[0] ? liveWorkouts()[0].type : 'standard');
+  saveDraft();
+  if (!DETAIL_VIEWS.includes(prefs.view)) detailFrom = prefs.view;
+  history.pushState({ detail: 'workout' }, '');
+  go('workout');
+}
+
+function renderWorkouts() {
+  const btn = $('#newWorkoutBtn');
+  btn.lastChild.textContent = draft && !draft.editId ? 'Continue workout' : 'Log workout';
+  const list = liveWorkouts(), out = [];
+  let month = '';
+  for (const w of list) {
+    const m = dfMonth.format(w.date);
+    if (m !== month) { month = m; out.push(el('h3', { class: 'month-head' }, m)); }
+    out.push(el('button', { type: 'button', class: 'w-item', onclick: () => openWorkout(w) },
+      el('div', { class: 'w-top' },
+        el('span', { class: 'w-date' }, `${dfDay.format(w.date)}, ${dfTime.format(w.date)}`),
+        el('span', { class: 'w-type' }, TYPE_NAME[w.type]),
+        w.paused ? el('span', { class: 'w-badge' }, 'Paused reps') : null),
+      w.exercises.map(e => el('div', { class: 'w-ex' },
+        el('span', { class: `w-slot s-${e.slot}` }, SLOT_NAME[e.slot]),
+        el('span', { class: 'w-name' }, EX_NAME[e.key] || e.key, e.vestKg ? el('span', { class: 'w-vest' }, ` +${e.vestKg} kg`) : null),
+        el('span', { class: 'w-sets' }, fmtSets(e)))),
+      w.note ? el('div', { class: 'w-note' }, w.note) : null));
+  }
+  $('#workoutList').replaceChildren(...(out.length ? out : [el('p', { class: 'empty' }, 'No workouts yet. Tap Log workout to add your first one.')]));
+}
+
+function renderWorkoutEditor() {
+  const d = draft;
+  if (!d) { go('workouts'); return; }
+  $('#wTitle').textContent = d.editId ? 'Edit workout' : 'Log workout';
+  $$('[data-wtype]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.wtype === d.type)));
+  $('#wDate').value = toLocalInput(d.date);
+  $('#wPausedRow').hidden = d.type !== 'standard';
+  $('#wPaused').checked = !!d.paused;
+  $('#wNote').value = d.note || '';
+  const del = $('#wDelete');
+  del.textContent = d.editId ? 'Delete' : 'Discard';
+  delete del.dataset.armed;
+  $('#wExercises').replaceChildren(...d.exercises.map((ex, i) => exerciseCard(ex, i)));
+}
+
+function exerciseCard(ex, idx) {
+  const card = el('div', { class: 'card w-card' });
+  const draw = () => {
+    const timed = TIMED.has(ex.key), last = ex.key ? lastFor(ex.key, draft.editId) : null;
+    const sel = el('select', { class: 'select', 'aria-label': `${SLOT_NAME[ex.slot]} exercise` },
+      el('option', { value: '' }, 'Choose an exercise'),
+      EXERCISES[ex.slot].map(([k, n]) => el('option', { value: k, selected: k === ex.key }, n)));
+    sel.addEventListener('change', () => {
+      ex.key = sel.value;
+      const prev = ex.key ? lastFor(ex.key, draft.editId) : null;
+      if (prev && ex.sets.every(v => !v)) ex.sets = Array(prev.e.sets.length).fill('');
+      if (prev && !ex.vestKg && prev.e.vestKg) ex.vestKg = String(prev.e.vestKg);
+      saveDraft();
+      draw();
+    });
+    const setInputs = ex.sets.map((v, i) => {
+      const inp = el('input', { type: 'number', class: 'set-input', inputmode: 'numeric', min: 0, step: 1, value: v,
+        placeholder: last && last.e.sets[i] != null ? String(last.e.sets[i]) : '', 'aria-label': `Set ${i + 1} ${timed ? 'seconds' : 'reps'}` });
+      inp.addEventListener('input', () => { ex.sets[i] = inp.value; saveDraft(); });
+      return el('label', { class: 'set' }, el('span', {}, `Set ${i + 1}`), inp);
+    });
+    const addSet = el('button', { type: 'button', class: 'icon-btn set-btn', 'aria-label': 'Add a set', html: icon('plus'), onclick: () => {
+      ex.sets.push(''); saveDraft(); draw(); const all = $$('.set-input', card); all[all.length - 1].focus();
+    } });
+    const removeSet = el('button', { type: 'button', class: 'icon-btn set-btn', 'aria-label': 'Remove the last set', html: icon('minus'), disabled: ex.sets.length <= 1, onclick: () => {
+      ex.sets.pop(); saveDraft(); draw();
+    } });
+    const vest = ex.slot === 'abs' ? null : (() => {
+      const inp = el('input', { type: 'number', class: 'vest-input', inputmode: 'decimal', min: 0, step: 0.5, value: ex.vestKg, placeholder: '0', 'aria-label': 'Vest weight in kg' });
+      inp.addEventListener('input', () => { ex.vestKg = inp.value; saveDraft(); });
+      return el('label', { class: 'vest' }, el('span', {}, 'Vest'), inp, el('span', { class: 'muted' }, 'kg'));
+    })();
+    const lastText = last ? `Last time, ${dfDay.format(last.w.date)}: ${fmtSets(last.e)}${last.e.vestKg ? `, vest ${last.e.vestKg} kg` : ''}${last.w.paused && ['push', 'pull'].includes(ex.slot) ? ', paused' : ''}` : '';
+    card.replaceChildren(...[
+      el('div', { class: 'w-card-head' }, el('span', { class: `w-slot s-${ex.slot}` }, SLOT_NAME[ex.slot]), vest),
+      sel,
+      el('div', { class: 'sets-head' }, el('span', {}, timed ? 'Seconds per set' : 'Reps per set'), el('span', { class: 'set-tools' }, removeSet, addSet)),
+      el('div', { class: 'sets' }, setInputs),
+      lastText ? el('p', { class: 'w-last' }, lastText) : null,
+    ].filter(Boolean));
+  };
+  draw();
+  return card;
+}
+
+function saveWorkout() {
+  const d = draft;
+  const typed = $('#wDate').value;
+  const date = typed === toLocalInput(d.date) ? d.date : (fromLocalInput(typed) ?? d.date); // keep seconds unless edited
+  if (date > Date.now() + 5 * MIN) return toast("The date can't be in the future");
+  const exercises = d.exercises
+    .map(ex => ({ slot: ex.slot, key: ex.key, vestKg: ex.slot === 'abs' ? 0 : Math.max(0, Math.round((parseFloat(ex.vestKg) || 0) * 10) / 10),
+      sets: ex.sets.map(v => parseInt(v, 10)).filter(v => v > 0) }))
+    .filter(ex => ex.key && ex.sets.length);
+  if (!exercises.length) return toast('Pick an exercise and enter at least one set');
+  const rec = { id: d.editId || uid(), date, type: d.type, paused: d.type === 'standard' && !!d.paused,
+    note: (d.note || '').trim().slice(0, 1000), exercises, updatedAt: Date.now() };
+  commitWorkouts(() => {
+    const i = wdata.workouts.findIndex(w => w.id === rec.id);
+    if (i >= 0) { rec.updatedAt = nextStamp(wdata.workouts[i].updatedAt); wdata.workouts[i] = rec; } else wdata.workouts.push(rec);
+  });
+  const skipped = d.exercises.filter(ex => ex.key && !ex.sets.some(v => parseInt(v, 10) > 0)).length;
+  draft = null;
+  localStorage.removeItem(DRAFT_KEY);
+  toast(d.editId ? 'Workout updated' : skipped ? 'Workout saved (an exercise without sets was left out)' : 'Workout saved');
+  closeDetail();
+}
+function deleteOrDiscardWorkout(btn) {
+  if (!btn.dataset.armed) { btn.dataset.armed = '1'; btn.textContent = draft.editId ? 'Tap again to delete' : 'Tap again to discard'; return; }
+  const id = draft.editId;
+  draft = null;
+  localStorage.removeItem(DRAFT_KEY);
+  if (id) {
+    commitWorkouts(() => { const w = wdata.workouts.find(x => x.id === id); if (w) Object.assign(w, { deleted: true, updatedAt: nextStamp(w.updatedAt) }); });
+    toast('Workout deleted', { label: 'Undo', fn: () => commitWorkouts(() => { const w = wdata.workouts.find(x => x.id === id); if (w) { delete w.deleted; w.updatedAt = nextStamp(w.updatedAt); } }) });
+  }
+  closeDetail();
+}
+
 /* ---------- backup file ---------- */
 function exportBackup() {
-  const blob = new Blob([JSON.stringify(normalize(data), null, 2) + '\n'], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ ...normalize(data), workouts: normalizeWorkouts(wdata).workouts }, null, 2) + '\n'], { type: 'application/json' });
   const a = el('a', { href: URL.createObjectURL(blob), download: `fasting-backup-${dayKey(Date.now())}.json` });
   document.body.append(a);
   a.click();
@@ -1447,12 +1687,14 @@ function exportBackup() {
 }
 async function importBackup(file) {
   try {
-    const incoming = sanitizeData(JSON.parse(await file.text()));
-    if (!incoming) throw new Error('invalid');
-    const before = liveFasts().length;
-    commit(() => { data = mergeData(data, incoming); });
-    const added = liveFasts().length - before;
-    toast(added ? `Imported ${added} ${added === 1 ? 'fast' : 'fasts'}` : 'Nothing new in that file');
+    const raw = JSON.parse(await file.text()), incoming = sanitizeData(raw), inW = sanitizeWorkouts(raw);
+    if (!incoming && !inW) throw new Error('invalid');
+    const before = liveFasts().length, beforeW = liveWorkouts().length;
+    if (incoming) commit(() => { data = mergeData(data, incoming); });
+    if (inW) commitWorkouts(() => { wdata = mergeWorkouts(wdata, inW); });
+    const added = liveFasts().length - before, addedW = liveWorkouts().length - beforeW;
+    const parts = [added ? `${added} ${added === 1 ? 'fast' : 'fasts'}` : '', addedW ? `${addedW} ${addedW === 1 ? 'workout' : 'workouts'}` : ''].filter(Boolean);
+    toast(parts.length ? `Imported ${parts.join(' and ')}` : 'Nothing new in that file');
   } catch {
     toast("That file isn't a Fasting backup");
   }
@@ -1512,6 +1754,19 @@ function bind() {
   $$('[data-shift]').forEach(b => b.addEventListener('click', () => shiftDetail(b.dataset.view, +b.dataset.shift)));
   $$('[data-back]').forEach(b => b.addEventListener('click', closeDetail));
   $$('[data-open]').forEach(b => b.addEventListener('click', () => openDetail(b.dataset.open)));
+  $('#newWorkoutBtn').addEventListener('click', () => openWorkout(null));
+  $$('[data-wtype]').forEach(b => b.addEventListener('click', () => {
+    if (!draft || draft.type === b.dataset.wtype) return;
+    const next = newDraft(b.dataset.wtype);
+    draft = { ...next, editId: draft.editId, date: draft.date, note: draft.note };
+    saveDraft();
+    renderWorkoutEditor();
+  }));
+  $('#wDate').addEventListener('change', e => { const t = fromLocalInput(e.target.value); if (t && draft) { draft.date = t; saveDraft(); } });
+  $('#wPaused').addEventListener('change', e => { if (draft) { draft.paused = e.target.checked; saveDraft(); } });
+  $('#wNote').addEventListener('input', e => { if (draft) { draft.note = e.target.value; saveDraft(); } });
+  $('#wSave').addEventListener('click', saveWorkout);
+  $('#wDelete').addEventListener('click', e => deleteOrDiscardWorkout(e.currentTarget));
   window.addEventListener('popstate', () => { if (DETAIL_VIEWS.includes(prefs.view)) go(detailFrom || 'dashboard'); });
 
   $('#syncForm').addEventListener('submit', async e => {
@@ -1558,6 +1813,7 @@ function bind() {
   });
   window.addEventListener('storage', e => {
     if (e.key === DATA_KEY) { data = sanitizeData(loadJSON(DATA_KEY)) || data; renderAll(); }
+    if (e.key === WORKOUTS_KEY) { wdata = sanitizeWorkouts(loadJSON(WORKOUTS_KEY)) || wdata; renderAll(); }
     if (e.key === SYNC_KEY) { sync = Object.assign(sync, loadJSON(SYNC_KEY)); renderSyncStatus(); }
   });
   let resizeRaf = 0;
@@ -1565,7 +1821,7 @@ function bind() {
     cancelAnimationFrame(resizeRaf);
     resizeRaf = requestAnimationFrame(() => {
       if (prefs.view === 'dashboard') renderDashboard();
-      if (DETAIL_VIEWS.includes(prefs.view)) renderDetail(prefs.view);
+      if (DETAIL_VIEWS.includes(prefs.view) && prefs.view !== 'workout') renderDetail(prefs.view);
     });
   });
   $$('.chart-box').forEach(b => ro.observe(b));
@@ -1590,6 +1846,7 @@ function init() {
   bind();
   $('#syncHelp').open = !sync.token;
   go(prefs.view);
+  if (resumeWorkout && draft) { detailFrom = 'workouts'; go('workout'); }
   renderAll();
   startClock();
   if (syncReady()) syncNow();

@@ -12,7 +12,7 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 <script>
   // Apply the saved theme before first paint, so dark mode doesn't flash white.
   (function () {
@@ -36,6 +36,7 @@
     <nav class="side-nav" aria-label="Main">
       <button class="nav-btn" type="button" data-nav="dashboard"><i data-i="chart"></i><span>Dashboard</span></button>
       <button class="nav-btn" type="button" data-nav="timer"><i data-i="timer"></i><span>IF</span></button>
+      <button class="nav-btn" type="button" data-nav="workouts"><i data-i="dumbbell"></i><span>Workouts</span></button>
       <button class="nav-btn" type="button" data-nav="settings"><i data-i="settings"></i><span>Settings</span></button>
     </nav>
     <div class="side-foot">
@@ -238,6 +239,39 @@
       </div>
     </section>
 
+    <!-- WORKOUTS -->
+    <section class="view" id="view-workouts" aria-labelledby="h-workouts">
+      <div class="view-head">
+        <h1 class="view-title" id="h-workouts">Workouts</h1>
+        <button class="btn btn-primary btn-sm" type="button" id="newWorkoutBtn"><i data-i="plus"></i><span>Log workout</span></button>
+      </div>
+      <div class="card list-card" id="workoutList"></div>
+    </section>
+
+    <section class="view" id="view-workout" aria-labelledby="wTitle">
+      <button class="back-btn" type="button" data-back><i data-i="chevron-left"></i><span>Workouts</span></button>
+      <h1 class="view-title" id="wTitle">Log workout</h1>
+      <div class="card w-meta">
+        <div class="seg w-type-seg" role="group" aria-label="Workout type">
+          <button type="button" data-wtype="standard">Pull · Push · Legs</button>
+          <button type="button" data-wtype="abs">Abs · Legs</button>
+        </div>
+        <label class="field"><span>Date and time</span><input type="datetime-local" id="wDate"></label>
+        <label class="check-row" id="wPausedRow">
+          <input type="checkbox" id="wPaused">
+          <span><strong>Paused reps</strong><span class="muted small">2 s hold on every rep of the push and pull exercises</span></span>
+        </label>
+      </div>
+      <div id="wExercises"></div>
+      <div class="card">
+        <label class="field" style="margin-top:0"><span>Note</span><textarea id="wNote" rows="3" maxlength="1000" placeholder="Optional"></textarea></label>
+      </div>
+      <div class="w-actions">
+        <button class="btn btn-danger" type="button" id="wDelete">Discard</button>
+        <button class="btn btn-primary" type="button" id="wSave">Save workout</button>
+      </div>
+    </section>
+
     <!-- HISTORY -->
     <section class="view" id="view-history" aria-labelledby="h-history">
       <button class="back-btn" type="button" data-back><i data-i="chevron-left"></i><span>Dashboard</span></button>
@@ -363,13 +397,14 @@
   <nav class="tabbar" aria-label="Main">
     <button class="tab-btn" type="button" data-nav="dashboard"><i data-i="chart"></i><span>Dashboard</span></button>
     <button class="tab-btn" type="button" data-nav="timer"><i data-i="timer"></i><span>IF</span></button>
+    <button class="tab-btn" type="button" data-nav="workouts"><i data-i="dumbbell"></i><span>Workouts</span></button>
     <button class="tab-btn" type="button" data-nav="settings"><i data-i="settings"></i><span>Settings</span></button>
   </nav>
 </div>
 
 <dialog id="dlg" aria-modal="true"></dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="vendor/qrcode.js?v=7"></script>
-<script src="app.js?v=7"></script>
+<script src="vendor/qrcode.js?v=8"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

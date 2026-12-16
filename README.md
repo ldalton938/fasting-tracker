@@ -33,6 +33,14 @@ markers so they propagate), and writes it back if anything changed. GitHub refus
 changed since it was read; the app then reads, merges and tries again. It syncs on open, when the app comes
 back to the foreground, a moment after every change, and every 3 minutes while open.
 
+## Workouts
+
+The Workouts tab logs each session: Pull + Push + Legs, or Abs + Abs + Legs. For each exercise it records sets and
+reps (planks in seconds), an optional vest weight (not on abs), one "paused reps" switch per workout (2 s hold, push and
+pull only), and a note. Exercise lists are in `EXERCISES` in `app.js`. A workout in progress is saved on the device as
+you type, so it survives the app being closed. Workouts sync to `workouts.json` in the data repo (same merge rules as
+the fasting data, separate file).
+
 ## Goal alerts
 
 `.github/workflows/alerts.yml` runs about every 5 minutes (GitHub may delay it, so allow up to ~15 min).

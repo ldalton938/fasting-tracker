@@ -1,8 +1,8 @@
 /* Offline support. App files: network first (so updates arrive), cache as fallback.
    GitHub API calls are never cached. */
-const CACHE = 'fasting-v7';
+const CACHE = 'fasting-v8';
 // Keep the ?v= numbers in step with index.html; bump both (and CACHE) on every release.
-const ASSETS = ['./', './index.html', './style.css?v=7', './app.js?v=7', './vendor/qrcode.js?v=7', './manifest.webmanifest',
+const ASSETS = ['./', './index.html', './style.css?v=8', './app.js?v=8', './vendor/qrcode.js?v=8', './manifest.webmanifest',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/badge-96.png'];
 
 self.addEventListener('install', e => {
