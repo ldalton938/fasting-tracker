@@ -181,7 +181,7 @@ const EXERCISES = {
   abs: [['abs-incline-obliques', 'Incline obliques'], ['abs-t2b', 'Toes to bar'], ['abs-knee-raises', 'Knee raises'],
     ['abs-lsit', 'L-sits'], ['abs-plank', 'Planks']],
 };
-const TIMED = new Set(['abs-plank']);
+const TIMED = new Set(['abs-plank', 'abs-lsit']); // held for time, entered in seconds
 const EX_NAME = Object.fromEntries(Object.values(EXERCISES).flat());
 const SLOTS = { standard: ['pull', 'push', 'legs'], abs: ['abs', 'abs', 'legs'] };
 const SLOT_NAME = { pull: 'Pull', push: 'Push', legs: 'Legs', abs: 'Abs' };
