@@ -1,6 +1,6 @@
 /* Offline support. App files: network first (so updates arrive), cache as fallback.
    GitHub API calls are never cached. */
-const CACHE = 'fasting-v2';
+const CACHE = 'fasting-v3';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './manifest.webmanifest',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
   './icons/badge-96.png', './vendor/qrcode.js'];

@@ -170,7 +170,7 @@
           <form id="syncForm" autocomplete="off">
             <label class="field"><span>Repository</span><input id="repoInput" type="text" placeholder="owner/repo" spellcheck="false" autocapitalize="off"></label>
             <label class="field"><span>File in the repository</span><input id="pathInput" type="text" placeholder="fasting-data.json" spellcheck="false" autocapitalize="off"></label>
-            <label class="field"><span>Access token</span><input id="tokenInput" type="password" placeholder="github_pat_…" spellcheck="false" autocapitalize="off"></label>
+            <label class="field"><span>Access token</span><input id="tokenInput" type="text" class="secret" placeholder="github_pat_…" spellcheck="false" autocapitalize="off" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore data-protonpass-ignore="true"></label>
             <div class="btn-row">
               <button class="btn btn-primary" type="submit">Save and sync</button>
               <button class="btn btn-ghost" type="button" id="syncNowBtn">Sync now</button>

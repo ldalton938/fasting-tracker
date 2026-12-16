@@ -233,7 +233,7 @@ body.fasting .idle-only, body:not(.fasting) .active-only { display: none; }
 .setting-desc { font-size: 13px; color: var(--ink-2); margin-top: 2px; max-width: 46ch; }
 .num-input { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); font-weight: 600; flex: none; }
 .num-input input { width: 84px; text-align: right; }
-input[type="number"], input[type="text"], input[type="password"], input[type="datetime-local"] {
+input[type="number"], input[type="text"], input[type="datetime-local"] {
   height: 46px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg);
   font-size: 16px; outline: none; min-width: 0; transition: border-color .15s, box-shadow .15s;
 }
@@ -243,6 +243,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-so
 .field > small { font-size: 12px; color: var(--ink-3); }
 .field input { width: 100%; }
 .field-row { display: grid; gap: 0 12px; }
+.secret { -webkit-text-security: disc; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px !important; }
 .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .sync-line { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; color: var(--ink-2); font-size: 14px; }
