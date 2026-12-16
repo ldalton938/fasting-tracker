@@ -194,6 +194,20 @@
         </div>
 
         <div class="card">
+          <h2>Alerts</h2>
+          <p class="sync-line" id="alertLine"></p>
+          <p class="muted small">A notification when you reach your goal, even with the app closed. A GitHub job checks every few minutes, so an alert can arrive up to about 15 minutes late.</p>
+          <label class="setting">
+            <div><div class="setting-name">Also 1 hour before the goal</div><div class="setting-desc">Applies to every device with alerts on.</div></div>
+            <span class="switch"><input type="checkbox" id="hourBeforeInput"><span class="switch-ui" aria-hidden="true"></span></span>
+          </label>
+          <div class="btn-row">
+            <button class="btn btn-primary" type="button" id="alertsBtn">Turn on alerts on this device</button>
+            <button class="btn btn-ghost" type="button" id="testAlertBtn" hidden>Send a test alert</button>
+          </div>
+        </div>
+
+        <div class="card">
           <h2>Backup file</h2>
           <p class="muted small">Everything is saved on this device, and in your GitHub repository when sync is on. You can also keep a copy as a file. Importing merges the file with what is here.</p>
           <div class="btn-row">
@@ -215,6 +229,7 @@
 
 <dialog id="dlg" aria-modal="true"></dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="vendor/qrcode.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

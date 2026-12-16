@@ -8,6 +8,9 @@ const DATA_KEY = 'ft.data.v1', PREFS_KEY = 'ft.prefs.v1', SYNC_KEY = 'ft.sync.v1
 const DEFAULT_REPO = 'moviemakerjapann-bit/fasting-data';
 const DEFAULT_PATH = 'fasting-data.json';
 const GOAL_PRESETS = [12, 14, 16, 18, 20, 24, 36, 48];
+const SUBS_PATH = 'push-subscriptions.json';
+// Public half of the key the alert job signs notifications with (the private half is a repo secret).
+const VAPID_PUBLIC = 'BPch2AUs2kXtXiOvPwcf6M4md49a9e9ZiMIj1GI1wf3-R8qWw5Kp7t1sFiXVfWb-GNMB9pF75U0nZib1QzQ773U';
 const RING_C = 2 * Math.PI * 104;
 const VIEWS = ['timer', 'history', 'settings'];
 
@@ -34,6 +37,8 @@ const ICONS = {
   x: '<path d="M18 6 6 18M6 6l12 12"/>',
   download: '<path d="M12 15V3M7 10l5 5 5-5M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>',
   upload: '<path d="M12 3v12M17 8l-5-5-5 5M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>',
+  bell: '<path d="M10.27 21a2 2 0 0 0 3.46 0"/><path d="M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.41 5.96-2.74 7.33"/>',
+  'bell-off': '<path d="M10.27 21a2 2 0 0 0 3.46 0"/><path d="M17 17H4a1 1 0 0 1-.74-1.67C4.59 13.96 6 12.5 6 8a6 6 0 0 1 .26-1.74"/><path d="m2 2 20 20"/><path d="M8.67 3.18A6 6 0 0 1 18 8c0 1.83.23 3.23.6 4.35"/>',
   link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
 };
 function icon(name, cls = '') {
@@ -65,7 +70,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
 
 function emptyData() {
-  return { version: 1, settings: { defaultGoal: 16, streakHours: 16, updatedAt: 0 }, fasts: [] };
+  return { version: 1, settings: { defaultGoal: 16, streakHours: 16, alertHourBefore: false, updatedAt: 0 }, fasts: [] };
 }
 function sanitizeFast(f) {
   if (!f || typeof f !== 'object' || typeof f.id !== 'string' || !f.id) return null;
@@ -89,6 +94,7 @@ function sanitizeData(raw) {
     settings: {
       defaultGoal: roundGoal(num(s.defaultGoal) ?? 16),
       streakHours: roundGoal(num(s.streakHours) ?? 16),
+      alertHourBefore: s.alertHourBefore === true,
       updatedAt: num(s.updatedAt) ?? 0,
     },
     fasts: raw.fasts.map(sanitizeFast).filter(Boolean),
@@ -98,7 +104,7 @@ function sanitizeData(raw) {
 function normalize(d) {
   return {
     version: 1,
-    settings: { defaultGoal: d.settings.defaultGoal, streakHours: d.settings.streakHours, updatedAt: d.settings.updatedAt },
+    settings: { defaultGoal: d.settings.defaultGoal, streakHours: d.settings.streakHours, alertHourBefore: !!d.settings.alertHourBefore, updatedAt: d.settings.updatedAt },
     fasts: d.fasts.map(f => {
       const o = { id: f.id, start: f.start, end: f.end, goal: f.goal, note: f.note, updatedAt: f.updatedAt };
       if (f.deleted) o.deleted = true;
@@ -119,7 +125,7 @@ function mergeData(a, b) {
 }
 
 let data = sanitizeData(loadJSON(DATA_KEY)) || emptyData();
-let prefs = Object.assign({ theme: 'auto', display: 'elapsed', view: 'timer' }, loadJSON(PREFS_KEY));
+let prefs = Object.assign({ theme: 'auto', display: 'elapsed', view: 'timer', deviceId: '' }, loadJSON(PREFS_KEY));
 let sync = Object.assign({ apiBase: 'https://api.github.com', repo: DEFAULT_REPO, path: DEFAULT_PATH, token: '', lastSyncAt: 0, lastError: '' }, loadJSON(SYNC_KEY));
 let syncState = 'off';
 
@@ -148,7 +154,9 @@ const nextStamp = prev => Math.max(Date.now(), (prev || 0) + 1);
 function startFast(start = Date.now()) {
   if (activeFast()) return;
   commit(() => data.fasts.push({ id: uid(), start, end: null, goal: data.settings.defaultGoal, note: '', updatedAt: Date.now() }));
-  toast(`Fast started. Goal: ${fmtHours(data.settings.defaultGoal)}`);
+  const hint = pushSupported() && Notification.permission !== 'granted' && !prefs.alertHintShown;
+  if (hint) { prefs.alertHintShown = true; savePrefs(); }
+  toast(`Fast started. Goal: ${fmtHours(data.settings.defaultGoal)}`, hint ? { label: 'Get an alert', fn: () => go('settings') } : null);
 }
 function patchFast(id, patch) {
   commit(() => {
@@ -438,6 +446,7 @@ function renderSettings() {
   $$('[data-theme-set]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themeSet === prefs.theme)));
   for (const id of ['#syncNowBtn', '#disconnectBtn', '#copyLinkBtn']) $(id).hidden = !sync.token;
   renderSyncStatus();
+  renderAlerts();
 }
 
 const SYNC_UI = {
@@ -763,7 +772,20 @@ async function syncNow({ manual = false } = {}) {
 }
 
 function setupLink() {
-  return `${location.origin}${location.pathname}#setup=${encodeURIComponent(b64encode(JSON.stringify({ r: sync.repo, p: sync.path, t: sync.token })))}`;
+  const o = { t: sync.token };
+  if (sync.repo !== DEFAULT_REPO) o.r = sync.repo;
+  if (sync.path !== DEFAULT_PATH) o.p = sync.path;
+  return `${location.origin}${location.pathname}#setup=${encodeURIComponent(b64encode(JSON.stringify(o)))}`;
+}
+function qrSvg(text) {
+  if (typeof window.qrcode !== 'function') return null;
+  const q = window.qrcode(0, 'L');
+  q.addData(text);
+  q.make();
+  const n = q.getModuleCount(), m = 4;
+  let d = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c + m},${r + m}h1v1h-1z`;
+  return `<svg class="qr" viewBox="0 0 ${n + 2 * m} ${n + 2 * m}" shape-rendering="crispEdges" role="img" aria-label="QR code with the setup link"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
 }
 function handleSetupLink() {
   const m = location.hash.match(/^#setup=(.+)$/);
@@ -771,8 +793,8 @@ function handleSetupLink() {
   history.replaceState(null, '', location.pathname + location.search);
   try {
     const o = JSON.parse(b64decode(decodeURIComponent(m[1])));
-    if (!o.t || !o.r) throw new Error('incomplete');
-    Object.assign(sync, { repo: o.r, path: o.p || DEFAULT_PATH, token: o.t, lastError: '' });
+    if (!o.t) throw new Error('incomplete');
+    Object.assign(sync, { repo: o.r || DEFAULT_REPO, path: o.p || DEFAULT_PATH, token: o.t, lastError: '' });
     saveSync();
     setTimeout(() => toast('Sync is set up on this device'), 400);
     return true;
@@ -782,11 +804,14 @@ function handleSetupLink() {
   }
 }
 function setupLinkModal() {
-  const input = el('input', { type: 'text', readonly: true, value: setupLink(), class: 'mono' });
+  const link = setupLink();
+  const input = el('input', { type: 'text', readonly: true, value: link, class: 'mono' });
+  const qr = qrSvg(link);
   openModal({ title: 'Set up another device', body: [
-    el('p', { class: 'modal-text' }, 'Open this link on your other device, in the browser you install the app from. It turns sync on there without typing the token.'),
-    el('p', { class: 'modal-text warn' }, 'The link contains your token. Only send it to yourself.'),
-    field('Setup link', input),
+    el('p', { class: 'modal-text' }, 'Scan this with your phone camera and open it in Chrome. Sync turns on there by itself; then install the app from Chrome’s menu.'),
+    qr ? el('div', { class: 'qr-wrap', html: qr }) : null,
+    el('p', { class: 'modal-text warn' }, 'This code contains your token. Only scan it with your own devices.'),
+    field('Or copy the link', input),
   ], actions: [
     { label: 'Close' },
     { label: 'Copy link', kind: 'btn-primary', submit: true, onClick: () => {
@@ -796,6 +821,96 @@ function setupLinkModal() {
         .catch(() => { document.execCommand('copy'); toast('Setup link copied'); });
     } },
   ] });
+}
+
+/* ---------- alerts (Web Push) ----------
+   This device subscribes to push messages and lists itself in push-subscriptions.json in the
+   data repo. A scheduled GitHub job reads that list and sends the alerts. */
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+function b64urlBytes(s) {
+  const b = atob((s + '='.repeat((4 - (s.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(b, c => c.charCodeAt(0));
+}
+async function updateSubs(mutate) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const res = await gh('GET', `/repos/${sync.repo}/contents/${SUBS_PATH}?t=${Date.now()}`);
+    let sha = null, file = { version: 1, subs: [] };
+    if (res.ok) {
+      const j = await res.json();
+      sha = j.sha;
+      try { const parsed = JSON.parse(b64decode(j.content || '')); if (parsed && Array.isArray(parsed.subs)) file = parsed; } catch { /* start fresh */ }
+    } else if (res.status !== 404) throw await explain(res);
+    mutate(file);
+    const put = await gh('PUT', `/repos/${sync.repo}/contents/${SUBS_PATH}`, {
+      message: `Alerts: update from ${deviceName()}`,
+      content: b64encode(JSON.stringify(file, null, 2) + '\n'),
+      ...(sha ? { sha } : {}),
+    });
+    if (put.ok) return;
+    if (put.status !== 409 && put.status !== 422) throw await explain(put);
+    await sleep(600 * (attempt + 1));
+  }
+  throw new SyncError('Could not save the alert settings. Try again.');
+}
+async function currentSub() {
+  if (!pushSupported()) return null;
+  const reg = await navigator.serviceWorker.getRegistration();
+  return reg ? reg.pushManager.getSubscription() : null;
+}
+async function renderAlerts() {
+  const line = $('#alertLine'), btn = $('#alertsBtn'), test = $('#testAlertBtn');
+  if (!line) return;
+  $('#hourBeforeInput').checked = !!data.settings.alertHourBefore;
+  let state, text;
+  if (!pushSupported()) { state = 'off'; text = "This browser can't receive alerts. On Android, use Chrome."; }
+  else if (!syncReady()) { state = 'off'; text = 'Turn on sync first. Alerts are sent through your GitHub repository.'; }
+  else if (Notification.permission === 'denied') { state = 'error'; text = 'Notifications are blocked for this app. Allow them in Chrome: site settings → Notifications.'; }
+  else if (await currentSub() && Notification.permission === 'granted') { state = 'ok'; text = 'On for this device.'; }
+  else { state = 'off'; text = 'Off on this device.'; }
+  line.dataset.state = state;
+  line.innerHTML = icon(state === 'ok' ? 'bell' : 'bell-off');
+  line.append(el('span', {}, text));
+  btn.hidden = !pushSupported() || !syncReady() || Notification.permission === 'denied';
+  btn.textContent = state === 'ok' ? 'Turn off on this device' : 'Turn on alerts on this device';
+  btn.className = `btn ${state === 'ok' ? 'btn-ghost' : 'btn-primary'}`;
+  btn.dataset.on = state === 'ok' ? '1' : '';
+  test.hidden = state !== 'ok';
+}
+async function toggleAlerts() {
+  const btn = $('#alertsBtn');
+  btn.disabled = true;
+  try {
+    if (!prefs.deviceId) { prefs.deviceId = uid(); savePrefs(); }
+    if (btn.dataset.on) {
+      const sub = await currentSub();
+      if (sub) await sub.unsubscribe();
+      await updateSubs(f => { f.subs = f.subs.filter(s => s.id !== prefs.deviceId && (!sub || s.endpoint !== sub.endpoint)); });
+      toast('Alerts are off on this device');
+    } else {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') { toast('Notifications were not allowed'); return; }
+      const reg = await navigator.serviceWorker.ready;
+      const sub = (await reg.pushManager.getSubscription())
+        || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64urlBytes(VAPID_PUBLIC) });
+      const json = sub.toJSON();
+      await updateSubs(f => {
+        f.subs = f.subs.filter(s => s.id !== prefs.deviceId && s.endpoint !== json.endpoint);
+        f.subs.push({ id: prefs.deviceId, device: deviceName(), endpoint: json.endpoint, keys: json.keys, addedAt: Date.now() });
+      });
+      toast('Alerts are on for this device');
+    }
+  } catch (e) {
+    toast(e.message || "Couldn't change alerts");
+  } finally {
+    btn.disabled = false;
+    renderAlerts();
+  }
+}
+async function requestTestAlert() {
+  try {
+    await updateSubs(f => { f.testRequestedAt = Date.now(); });
+    toast('Test sent. It arrives with the next check, usually within 15 minutes.');
+  } catch (e) { toast(e.message); }
 }
 
 /* ---------- backup file ---------- */
@@ -878,6 +993,9 @@ function bind() {
     toast('Sync is off on this device. Your data stays here and in the repo.');
   });
   $('#copyLinkBtn').addEventListener('click', setupLinkModal);
+  $('#alertsBtn').addEventListener('click', toggleAlerts);
+  $('#testAlertBtn').addEventListener('click', requestTestAlert);
+  $('#hourBeforeInput').addEventListener('change', e => { setSettings({ alertHourBefore: e.target.checked }); toast(e.target.checked ? 'You’ll also get an alert 1 hour before the goal' : 'Only the goal alert from now on'); });
   $('#exportBtn').addEventListener('click', exportBackup);
   $('#importInput').addEventListener('change', e => {
     const file = e.target.files[0];

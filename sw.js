@@ -1,8 +1,9 @@
 /* Offline support. App files: network first (so updates arrive), cache as fallback.
    GitHub API calls are never cached. */
-const CACHE = 'fasting-v1';
+const CACHE = 'fasting-v2';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './manifest.webmanifest',
-  './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'];
+  './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
+  './icons/badge-96.png', './vendor/qrcode.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
@@ -30,4 +31,26 @@ self.addEventListener('fetch', e => {
       || (req.mode === 'navigate' ? await cache.match('./index.html') : undefined);
     return cached || network;
   })());
+});
+
+/* Alerts sent by the GitHub job (Web Push). */
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Fasting', {
+    body: d.body || '',
+    tag: d.tag || 'fasting',
+    renotify: true,
+    icon: 'icons/icon-192.png',
+    badge: 'icons/badge-96.png',
+    vibrate: [150, 80, 150],
+    data: { url: d.url || './' },
+  }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    for (const c of list) if ('focus' in c) return c.focus();
+    return self.clients.openWindow(e.notification.data && e.notification.data.url || './');
+  }));
 });

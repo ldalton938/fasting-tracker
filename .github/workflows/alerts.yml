@@ -1,0 +1,49 @@
+name: Fasting alerts
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'   # GitHub runs this "about" every 5 min; expect delays at busy times
+  workflow_dispatch:
+    inputs:
+      test:
+        description: Send a test alert to every device with alerts on
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: write   # only used to keep the schedule from being paused after 60 quiet days
+
+concurrency:
+  group: fasting-alerts
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: alerts
+      - name: Install
+        run: npm ci --prefix alerts --no-audit --no-fund
+      - name: Check and send alerts
+        run: node alerts/check.mjs
+        env:
+          DATA_TOKEN: ${{ secrets.DATA_TOKEN }}
+          DATA_REPO: moviemakerjapann-bit/fasting-data
+          APP_URL: https://moviemakerjapann-bit.github.io/fasting-tracker/
+          VAPID_PUBLIC_KEY: BPch2AUs2kXtXiOvPwcf6M4md49a9e9ZiMIj1GI1wf3-R8qWw5Kp7t1sFiXVfWb-GNMB9pF75U0nZib1QzQ773U
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          TEST_ALERT: ${{ inputs.test }}
+      - name: Keep the schedule alive
+        # GitHub pauses scheduled workflows in public repos after 60 days without commits.
+        # Re-enabling it once a day resets that clock.
+        if: github.event_name == 'schedule'
+        run: |
+          if [ "$(date -u +%H)" = "03" ]; then
+            gh api -X PUT "repos/${{ github.repository }}/actions/workflows/alerts.yml/enable" && echo "schedule kept alive"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
