@@ -12,7 +12,7 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="style.css?v=12">
 <script>
   // Apply the saved theme before first paint, so dark mode doesn't flash white.
   (function () {
@@ -37,6 +37,7 @@
       <button class="nav-btn" type="button" data-nav="dashboard"><i data-i="chart"></i><span>Dashboard</span></button>
       <button class="nav-btn" type="button" data-nav="timer"><i data-i="timer"></i><span>IF</span></button>
       <button class="nav-btn" type="button" data-nav="workouts"><i data-i="dumbbell"></i><span>Workouts</span></button>
+      <button class="nav-btn" type="button" data-nav="habits"><i data-i="list-checks"></i><span>Habits</span></button>
       <button class="nav-btn" type="button" data-nav="settings"><i data-i="settings"></i><span>Settings</span></button>
     </nav>
     <div class="side-foot">
@@ -272,6 +273,26 @@
       </div>
     </section>
 
+    <!-- HABITS -->
+    <section class="view" id="view-habits" aria-labelledby="h-habits">
+      <div class="view-head">
+        <h1 class="view-title" id="h-habits">Habits</h1>
+        <button class="icon-btn" type="button" id="habitFilterBtn" aria-label="Sort and filter" title="Sort and filter"><i data-i="filter"></i></button>
+        <button class="btn btn-primary btn-sm" type="button" id="newHabitBtn"><i data-i="plus"></i><span>New habit</span></button>
+      </div>
+      <div class="card habit-list" id="habitList"></div>
+    </section>
+
+    <section class="view hc" id="view-habit" aria-labelledby="hTitle">
+      <div class="habit-bar">
+        <button class="back-btn" type="button" data-back><i data-i="chevron-left"></i><span>Habits</span></button>
+        <button class="btn btn-ghost btn-sm" type="button" id="habitEditBtn"><i data-i="pencil"></i><span>Edit</span></button>
+      </div>
+      <h1 class="view-title h-title" id="hTitle">Habit</h1>
+      <p class="h-sub" id="hSub"></p>
+      <div class="h-cards" id="habitDetail"></div>
+    </section>
+
     <!-- HISTORY -->
     <section class="view" id="view-history" aria-labelledby="h-history">
       <button class="back-btn" type="button" data-back><i data-i="chevron-left"></i><span>Dashboard</span></button>
@@ -377,6 +398,14 @@
         </div>
 
         <div class="card">
+          <h2>Habits</h2>
+          <p class="muted small">Moving from Loop Habit Tracker? In Loop, open <em>Settings → Export as CSV</em>, then pick that .zip file here. Your habits, ticks and notes come over; archived habits stay archived. Importing a newer export later adds what changed in Loop.</p>
+          <div class="btn-row">
+            <label class="btn btn-ghost"><i data-i="upload"></i>Import from Loop<input type="file" id="loopInput" accept=".zip,application/zip" hidden></label>
+          </div>
+        </div>
+
+        <div class="card">
           <h2>Backup file</h2>
           <p class="muted small">Everything is saved on this device, and in your GitHub repository when sync is on. You can also keep a copy as a file. Importing merges the file with what is here.</p>
           <div class="btn-row">
@@ -393,13 +422,15 @@
     <button class="tab-btn" type="button" data-nav="dashboard"><i data-i="chart"></i><span>Dashboard</span></button>
     <button class="tab-btn" type="button" data-nav="timer"><i data-i="timer"></i><span>IF</span></button>
     <button class="tab-btn" type="button" data-nav="workouts"><i data-i="dumbbell"></i><span>Workouts</span></button>
+    <button class="tab-btn" type="button" data-nav="habits"><i data-i="list-checks"></i><span>Habits</span></button>
     <button class="tab-btn" type="button" data-nav="settings"><i data-i="settings"></i><span>Settings</span></button>
   </nav>
 </div>
 
 <dialog id="dlg" aria-modal="true"></dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="vendor/qrcode.js?v=11"></script>
-<script src="app.js?v=11"></script>
+<script src="vendor/qrcode.js?v=12"></script>
+<script src="habits-core.js?v=12"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>

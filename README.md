@@ -41,6 +41,20 @@ pull only), and a note. Exercise lists are in `EXERCISES` in `app.js`. A workout
 you type, so it survives the app being closed. Workouts sync to `workouts.json` in the data repo (same merge rules as
 the fasting data, separate file).
 
+## Habits
+
+The Habits tab works like [Loop Habit Tracker](https://github.com/iSoron/uhabits): yes/no habits with a frequency
+(every day, N times per week or month, N times in D days) and a colour. The list shows the last few days: tap to tick
+or untick, press and hold for a note. Each habit has Loop's screen: overview (score, change over a month and a year,
+total), score chart, history bars, a calendar with a big editable version, best streaks and a weekday-by-month
+frequency chart. Archived habits are hidden unless shown from the filter button.
+
+`habits-core.js` holds the maths, written from Loop's rules so the numbers match a Loop export: days covered by a met
+weekly or monthly target count as done ("auto", drawn hollow or dimmed), the score is Loop's exponential average, and
+streaks count runs of done days. Settings → Habits imports Loop's "Export as CSV" zip (habits matched by name, so a
+newer export can be imported again). Habits sync to `habits.json`: one record per habit and per day, newest edit wins,
+so ticks from two devices merge day by day.
+
 ## Goal alerts
 
 The companion Android app (below) sends them, with no server involved. Each time it syncs (about every 30 minutes)
@@ -69,6 +83,6 @@ When a newly allowed data type appears (such as weight), the app reads its histo
 
 ## Files
 
-`index.html`, `style.css`, `app.js` (all logic), `sw.js` (offline cache), `manifest.webmanifest`, `icons/`,
+`index.html`, `style.css`, `app.js` (all logic), `habits-core.js` (habit scores, streaks, Loop import), `sw.js` (offline cache), `manifest.webmanifest`, `icons/`,
 `vendor/qrcode.js` (QR code for setting up a phone; MIT, Kazuhiko Arase).
 No build step.
